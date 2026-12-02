@@ -12,6 +12,7 @@ import {
   somenteLeituraObjeto,
 } from './objetos/manter-objeto';
 import GrafoRedeObjetos from 'src/components/GrafoRedeObjetos.vue';
+import ConsultaSparql from 'src/components/ConsultaSparql.vue';
 
 const router = useRouter();
 const store = useAuthStore();
@@ -259,6 +260,13 @@ onBeforeMount(() => {
       </div>
     </section>
 
+    <!-- DADOS ABERTOS: ENDPOINT SPARQL -->
+    <section v-if="repositorioAtual" class="dados-abertos">
+      <div class="dados-abertos-inner">
+        <ConsultaSparql :repositorio="repositorioAtual" />
+      </div>
+    </section>
+
     <!-- DESTAQUES -->
     <section class="features">
       <div class="features-grid">
@@ -397,6 +405,17 @@ onBeforeMount(() => {
   max-width: 900px;
   margin: 0 auto;
   text-align: center;
+}
+
+/* DADOS ABERTOS */
+.dados-abertos {
+  background: #fff;
+  padding: 40px 24px;
+  border-bottom: 1px solid #edeef3;
+}
+.dados-abertos-inner {
+  max-width: 900px;
+  margin: 0 auto;
 }
 
 /* DESTAQUES */

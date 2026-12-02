@@ -44,6 +44,14 @@ module.exports = configure(function (ctx) {
           secure: false,
           rewrite: (path) => path.replace(/^\/api/, ''),
         },
+        // Endpoint SPARQL público (dados abertos). Em produção é servido
+        // na mesma origem do front; em desenvolvimento, repassa pro
+        // servidor real.
+        '/sparql': {
+          target: process.env.DEV_SPARQL_URL || 'https://guara.ueg.br',
+          changeOrigin: true,
+          secure: true,
+        },
       },
       open: !process.env.DOCKER_DEV // não tenta abrir navegador de dentro do container
     },
