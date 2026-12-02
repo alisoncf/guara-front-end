@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // Apresenta o endpoint SPARQL público do repositório (dados abertos):
 // mostra números do acervo consultados ao vivo, a URL do endpoint,
-// consultas de exemplo prontas para copiar (curl) e um botão para
-// executá-las aqui mesmo.
+// consultas de exemplo (editáveis, ou escritas do zero) com o comando
+// curl correspondente, e um botão para executá-las aqui mesmo. O
+// endpoint é somente leitura: comandos de atualização são recusados.
 import { computed, ref, watch } from 'vue';
 import { copyToClipboard, Notify } from 'quasar';
 import { Repositorio } from 'src/pages/tipos';
@@ -55,12 +56,50 @@ WHERE {
 }
 LIMIT 20`,
   },
+  {
+    id: 'livre',
+    rotulo: 'Escrever do zero',
+    descricao:
+      'Escreva sua própria consulta (SELECT, ASK, CONSTRUCT ou DESCRIBE). Ctrl+Enter executa.',
+    query: `${PREFIXOS}
+SELECT *
+WHERE {
+  ?s ?p ?o
+}
+LIMIT 10`,
+  },
 ];
+
+// Vocabulário mais usado no acervo, como cola para quem vai escrever.
+const VOCABULARIO = {
+  classes: [
+    'obj:ObjetoFisico',
+    'obj:ObjetoDimensional',
+    'obj:Pessoa',
+    'obj:Lugar',
+    'obj:Evento',
+    'obj:Tempo',
+  ],
+  propriedades: [
+    'dcterms:title',
+    'dcterms:description',
+    'obj:colecao',
+    'obj:quem',
+    'obj:onde',
+    'obj:quando',
+    'obj:tipoFisico',
+    'geo:lat',
+    'geo:lon',
+  ],
+};
 
 const exemploId = ref(exemplos[0].id);
 const exemplo = computed(
   () => exemplos.find((e) => e.id === exemploId.value) || exemplos[0]
 );
+// Texto que a pessoa vê e edita; começa com o exemplo escolhido.
+const consulta = ref(exemplos[0].query);
+const modificada = computed(() => consulta.value !== exemplo.value.query);
 
 const urlPublica = computed(
   () => `${URL_PUBLICA}/${encodeURIComponent(props.repositorio.nome)}`
@@ -77,12 +116,12 @@ function compactar(q: string) {
 const comandoCurl = computed(
   () =>
     `curl -G ${urlPublica.value} -H "Accept: text/csv" ` +
-    `--data-urlencode "query=${compactar(exemplo.value.query).replace(/"/g, '\\"')}"`
+    `--data-urlencode "query=${compactar(consulta.value).replace(/"/g, '\\"')}"`
 );
 
 function linkDownload(formato: 'csv' | 'json') {
   const params = new URLSearchParams({
-    query: exemplo.value.query,
+    query: consulta.value,
     format: formato,
   });
   return `${urlPublica.value}?${params.toString()}`;
@@ -142,10 +181,14 @@ async function carregarNumeros() {
   }
 }
 
-// ---- Execução da consulta de exemplo ----
+// ---- Execução da consulta (exemplo ou escrita pela pessoa) ----
 const executando = ref(false);
 const erro = ref('');
 const resultado = ref<ResultadoSparql | null>(null);
+// ASK devolve sim/não; CONSTRUCT/DESCRIBE devolvem um grafo (JSON-LD).
+const resultadoBooleano = ref<boolean | null>(null);
+const resultadoTexto = ref('');
+const LIMITE_TEXTO = 20000;
 
 const colunas = computed(() =>
   (resultado.value?.head.vars || []).map((v) => ({
@@ -161,17 +204,74 @@ const linhas = computed(() =>
   (resultado.value?.results.bindings || []).map((b, i) => ({ ...b, __i: i }))
 );
 
-async function executar() {
-  executando.value = true;
+function limparResultado() {
+  resultado.value = null;
+  resultadoBooleano.value = null;
+  resultadoTexto.value = '';
   erro.value = '';
+}
+
+async function executar() {
+  if (executando.value || !consulta.value.trim()) return;
+  limparResultado();
+  executando.value = true;
+  const controle = new AbortController();
+  const timer = setTimeout(() => controle.abort(), 30000);
   try {
-    resultado.value = await consultar(exemplo.value.query);
+    const params = new URLSearchParams({ query: consulta.value });
+    const resp = await fetch(`${urlLocal.value}?${params.toString()}`, {
+      headers: {
+        Accept:
+          'application/sparql-results+json, application/ld+json;q=0.9, text/turtle;q=0.8',
+      },
+      signal: controle.signal,
+    });
+    const texto = await resp.text();
+    if (!resp.ok) {
+      // O Fuseki explica erros de sintaxe em texto puro (linha e coluna).
+      erro.value = texto.trim() || `Erro HTTP ${resp.status}.`;
+      return;
+    }
+    const tipo = resp.headers.get('content-type') || '';
+    if (tipo.includes('sparql-results+json')) {
+      const json = JSON.parse(texto);
+      if (typeof json.boolean === 'boolean') resultadoBooleano.value = json.boolean;
+      else resultado.value = json as ResultadoSparql;
+    } else {
+      resultadoTexto.value =
+        texto.length > LIMITE_TEXTO
+          ? texto.slice(0, LIMITE_TEXTO) + '\n… (resultado truncado - use o download)'
+          : texto;
+    }
   } catch (e) {
-    resultado.value = null;
-    erro.value = `Não foi possível consultar o endpoint (${(e as Error).message}).`;
+    erro.value =
+      (e as Error).name === 'AbortError'
+        ? 'A consulta demorou mais de 30 segundos e foi cancelada. Tente usar LIMIT.'
+        : `Não foi possível consultar o endpoint (${(e as Error).message}).`;
   } finally {
+    clearTimeout(timer);
     executando.value = false;
   }
+}
+
+// Tab insere espaços em vez de sair do campo; Ctrl+Enter executa.
+function teclaEditor(ev: KeyboardEvent) {
+  if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) {
+    ev.preventDefault();
+    executar();
+  } else if (ev.key === 'Tab' && !ev.shiftKey) {
+    ev.preventDefault();
+    const el = ev.target as HTMLTextAreaElement;
+    const ini = el.selectionStart;
+    consulta.value =
+      consulta.value.slice(0, ini) + '  ' + consulta.value.slice(el.selectionEnd);
+    requestAnimationFrame(() => el.setSelectionRange(ini + 2, ini + 2));
+  }
+}
+
+function restaurarExemplo() {
+  consulta.value = exemplo.value.query;
+  limparResultado();
 }
 
 function copiar(texto: string, oQue: string) {
@@ -181,14 +281,13 @@ function copiar(texto: string, oQue: string) {
 }
 
 watch(exemploId, () => {
-  resultado.value = null;
-  erro.value = '';
+  consulta.value = exemplo.value.query;
+  limparResultado();
 });
 watch(
   () => props.repositorio.nome,
   () => {
-    resultado.value = null;
-    erro.value = '';
+    limparResultado();
     carregarNumeros();
   },
   { immediate: true }
@@ -242,10 +341,28 @@ watch(
 
     <div class="sparql-codigo">
       <div class="sparql-codigo-cab">
-        <span>Consulta</span>
-        <q-btn flat dense no-caps size="sm" icon="content_copy" label="Copiar" @click="copiar(exemplo.query, 'Consulta')" />
+        <span>Consulta <span class="sparql-editavel">· editável</span></span>
+        <div>
+          <q-btn v-if="modificada" flat dense no-caps size="sm" icon="restart_alt" label="Restaurar" @click="restaurarExemplo" />
+          <q-btn flat dense no-caps size="sm" icon="content_copy" label="Copiar" @click="copiar(consulta, 'Consulta')" />
+        </div>
       </div>
-      <pre>{{ exemplo.query }}</pre>
+      <textarea
+        v-model="consulta"
+        class="sparql-editor"
+        spellcheck="false"
+        autocomplete="off"
+        :rows="Math.max(6, consulta.split('\n').length + 1)"
+        aria-label="Consulta SPARQL"
+        @keydown="teclaEditor"
+      />
+    </div>
+    <div class="sparql-vocab text-caption text-grey-7">
+      <b>Classes:</b>
+      <code v-for="c in VOCABULARIO.classes" :key="c">{{ c }}</code>
+      <br />
+      <b>Propriedades:</b>
+      <code v-for="p in VOCABULARIO.propriedades" :key="p">{{ p }}</code>
     </div>
 
     <div class="sparql-codigo">
@@ -257,12 +374,22 @@ watch(
     </div>
 
     <div class="sparql-acoes">
-      <q-btn unelevated rounded color="primary" icon="play_arrow" label="Executar aqui" :loading="executando" @click="executar" />
+      <q-btn unelevated rounded color="primary" icon="play_arrow" label="Executar aqui" :loading="executando" @click="executar">
+        <q-tooltip>Ctrl+Enter</q-tooltip>
+      </q-btn>
       <q-btn outline rounded color="primary" icon="download" label="CSV" :href="linkDownload('csv')" target="_blank" rel="noopener" />
       <q-btn outline rounded color="primary" icon="data_object" label="JSON" :href="linkDownload('json')" target="_blank" rel="noopener" />
     </div>
 
-    <div v-if="erro" class="text-negative text-body2 q-mt-md">{{ erro }}</div>
+    <pre v-if="erro" class="sparql-erro">{{ erro }}</pre>
+    <div v-if="resultadoBooleano !== null" class="sparql-booleano">
+      <q-icon :name="resultadoBooleano ? 'check_circle' : 'cancel'" size="22px" />
+      Resposta: <b>{{ resultadoBooleano ? 'sim (true)' : 'não (false)' }}</b>
+    </div>
+    <div v-if="resultadoTexto" class="sparql-codigo">
+      <div class="sparql-codigo-cab"><span>Grafo resultante</span></div>
+      <pre>{{ resultadoTexto }}</pre>
+    </div>
     <q-table
       v-if="resultado"
       class="q-mt-md sparql-tabela"
@@ -364,6 +491,59 @@ watch(
   overflow-x: auto;
   font-size: 0.82rem;
   line-height: 1.5;
+}
+.sparql-editavel {
+  text-transform: none;
+  letter-spacing: 0;
+  color: rgba(255, 255, 255, 0.55);
+}
+.sparql-editor {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 12px 14px;
+  border: 0;
+  outline: none;
+  resize: vertical;
+  background: transparent;
+  color: inherit;
+  font-family: ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  white-space: pre;
+  overflow-x: auto;
+  tab-size: 2;
+}
+.sparql-editor:focus {
+  box-shadow: inset 0 0 0 2px rgba(244, 148, 30, 0.6);
+}
+.sparql-vocab {
+  margin-top: 8px;
+  line-height: 1.9;
+}
+.sparql-vocab code {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #f0f2fb;
+  color: #16255a;
+}
+.sparql-erro {
+  margin: 16px 0 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #fdecea;
+  color: #a1260d;
+  font-size: 0.82rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sparql-booleano {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+  font-size: 0.95rem;
 }
 .sparql-curl {
   white-space: pre-wrap;
