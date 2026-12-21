@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeMount, reactive, ref } from 'vue';
+import { computed, onBeforeMount, reactive, ref } from 'vue';
 import axios from 'axios';
 import { Coluna } from '../tipos';
 import { useQuasar } from 'quasar';
@@ -14,6 +14,8 @@ const dialogOpen = ref<boolean>(false);
 const editMode = ref<boolean>(false);
 const repoStore = useDadosRepositorio();
 const auth = useAuthStore();
+// Só administradores podem cadastrar curadores (o backend também barra).
+const ehAdmin = computed(() => auth.get.permissao === 'admin');
 const listaRepositorios = ref<Repositorio[]>([]);
 const arquivo = ref(null);
 const repositorio = reactive<Repositorio>({
@@ -97,7 +99,7 @@ async function saveRepo() {
       }
       await search();
       closeDialog();
-      if (slug) {
+      if (slug && ehAdmin.value) {
         abrirCuradorDialog(slug);
       }
       return;
@@ -149,7 +151,8 @@ async function salvarCurador() {
     showNotif('Curador criado com sucesso!');
     closeCuradorDialog();
   } catch (error: any) {
-    showNotif(`Erro ao criar curador: ${error.message}`);
+    const mensagem = error.response?.data?.message || error.message;
+    showNotif(`Erro ao criar curador: ${mensagem}`);
   }
 }
 
@@ -345,7 +348,7 @@ onBeforeMount(() => {
         </q-card-section>
         <q-card-actions align="right">
           <q-btn
-            v-if="editMode"
+            v-if="editMode && ehAdmin"
             label="Criar curador"
             color="secondary"
             icon="person_add"
