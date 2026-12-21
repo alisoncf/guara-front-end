@@ -24,6 +24,8 @@ server {
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
+        # O back-end usa o prefixo para montar os links do Swagger (/api/apidocs/).
+        proxy_set_header X-Forwarded-Prefix /api;
     }
 
     # Rotas do Vue Router (history mode): qualquer caminho desconhecido cai no index.html
