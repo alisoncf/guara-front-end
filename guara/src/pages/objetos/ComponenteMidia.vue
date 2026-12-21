@@ -123,7 +123,7 @@ function excluir(arquivo: string) {
     .onOk(() => {
       axios
         .post(
-          apiConfig.baseURL + apiConfig.endpoints.remove_file,
+          apiConfig.endpoints.midias.remove,
           {
             objetoId: objetoId.value,
             repositorio: objetoSelecionado.value.repositorio,
@@ -179,7 +179,7 @@ function submitMidias() {
   });
 
   axios
-    .post(apiConfig.baseURL + apiConfig.endpoints.upload, formData, {
+    .post(apiConfig.endpoints.midias.upload, formData, {
       headers: {
         'Content-Type': 'multipart/form-data',
         Authorization: `Bearer ${store.token}`,

@@ -5,60 +5,14 @@ import apiConfig from '../apiConfig';
 
 
 
-import {
-  ClasseComum,
-  ClassQueryResult,
-  RepoQueryResult,
-  Repositorio,
-} from 'src/pages/tipos';
+import { ClasseComum, ClassQueryResult } from 'src/pages/tipos';
 import { ref } from 'vue';
 import { textoAposUltimoChar } from 'src/pages/funcoes';
 
 import { useAuthStore } from 'src/stores/auth-store';
-import { useDadosRepositorio } from 'src/stores/repositorio-store';
 import { Notify } from 'quasar';
 const authStore = useAuthStore();
-const repoStore = useDadosRepositorio();
 
-const api = axios.create({
-  baseURL: apiConfig.baseURL,
-});
-
-// Exemplo de chamada a um endpoint específico
-export const getClassData = () => {
-  return api.get(apiConfig.endpoints.classapi);
-};
-
-export const getSparqData = () => {
-  return api.get(apiConfig.endpoints.sparqapi);
-};
-
-export async function listarRepositorios(nome: string | null) {
-  const listaRepo = ref<Repositorio[]>([]);
-
-  try {
-    const response = await axios.get<RepoQueryResult>(
-      apiConfig.endpoints.listar_repo + '?name=' + nome
-    );
-
-    listaRepo.value = [];
-    response.data.results.bindings.forEach((item) => {
-      const classItem: Repositorio = {
-        uri: item.uri.value,
-        descricao: item.descricao ? item.descricao.value : '',
-        contato: item.contato ? item.contato.value : '',
-        nome: item.nome ? item.nome.value : '',
-        imagem: '',
-        responsavel: item.responsavel ? item.responsavel.value : '',
-      };
-      listaRepo.value.push(classItem);
-    });
-  } catch (error) {
-    console.error('Erro ao buscar dados:', error);
-  }
-
-  return listaRepo.value;
-}
 
 export async function listarClasses(
   keyword: string,
@@ -115,36 +69,6 @@ export async function listarClasses(
   }
 
   return listaClasses.value;
-}
-
-export async function listarClassesFetch(keyword: string) {
-  console.log('Iniciando requisição com Fetch...');
-
-  try {
-    const response = await fetch(apiConfig.endpoints.class.list, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        keyword: keyword,
-        repository: repoStore.get.uri,
-        orderby: 'subclassof',
-      }),
-    });
-
-    if (!response.ok) {
-      const errorMessage = await response.text();
-      throw new Error(
-        `Erro ${response.status}: ${errorMessage || 'Falha ao buscar classes'}`
-      );
-    }
-
-    const data = await response.json();
-    console.log('Resposta recebida:', data);
-  } catch (error) {
-    console.error('Erro capturado pelo catch:', error);
-  }
 }
 
 export interface SugestaoCidade {
@@ -243,5 +167,3 @@ export async function PesquisarSugestaoCidade(
     return [];
   }
 }
-
-export default api;

@@ -20,21 +20,8 @@ const routes: RouteRecordRaw[] = [
         component: () => import('pages/estrutura/AbrirEstrutura.vue'),
       },
       {
-        path: 'testar-aplicacao',
-        component: () => import('pages/estrutura/TestarAplicacao.vue'),
-      },
-      {
-        path: 'criar-objeto-dim',
-        component: () => import('pages/objetos/DialogoObjetoDim.vue'),
-      },
-      {
         path: 'objetos/:id/midias',
         component: () => import('pages/objetos/GerenciarMidias.vue'),
-        props: true, // Passa o ID como prop para o componente
-      },
-      {
-        path: 'upload-midias/:id',
-        component: () => import('pages/objetos/UploadMidias.vue'),
         props: true, // Passa o ID como prop para o componente
       },
       {
@@ -44,11 +31,6 @@ const routes: RouteRecordRaw[] = [
       {
         path: '/logout',
         component: () => import('pages/LogoutPage.vue'),
-      },
-      {
-        path: '/exemplo-grafo',
-        name: 'ExemploGrafo',
-        component: () => import('pages/exemplos/exemploGrafo.vue'),
       },
     ],
   },

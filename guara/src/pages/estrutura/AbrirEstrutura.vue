@@ -9,7 +9,7 @@ import { listarClasses } from 'src/services/api';
 import { useAuthStore } from 'src/stores/auth-store';
 import { usuarioAdminLogado } from '../objetos/manter-objeto';
 import { textoAposUltimoChar, truncarTexto } from '../funcoes';
-import { ClasseComum, ClassQueryResult, Coluna } from '../tipos';
+import { ClasseComum, Coluna } from '../tipos';
 import apiConfig from 'src/apiConfig';
 import { useRouter } from 'vue-router';
 const router = useRouter();
@@ -103,49 +103,9 @@ function irParaObjetos(classe: ClasseComum) {
   });
 }
 async function listarClasseMae() {
-  try {
-    const repositorioConectado =
-      authStore && authStore.get && authStore.get.repositorio_conectado;
-
-    if (!repositorioConectado || !repositorioConectado.uri) {
-      console.error('A URI ou repositorio_conectado não estão definidos.');
-      return; // Interrompe a execução caso não tenha URI
-    }
-
-    const uri = await authStore.get.repositorio_conectado.uri;
-    if (!uri) {
-      console.error('A URI não está preenchida.');
-      return; // Interrompe a execução se a uri não estiver preenchida
-    }
-
-    const response = await axios.post<ClassQueryResult>(
-      apiConfig.endpoints.class.list,
-      {
-        keyword: keyword.value,
-        orderby: 'subclassof',
-        repository: uri,
-      }
-    );
-    listaClassesMae.value = [];
-    response.data.results.bindings.forEach((item) => {
-      const classItem: ClasseComum = {
-        uri: item.class.value,
-        label: item.label ? item.label.value : '',
-        description: item.description ? item.description.value : '',
-        subclassof: item.subclassof ? item.subclassof.value : '-',
-        mae_curta: textoAposUltimoChar(
-          item.subclassof ? item.subclassof.value : '-',
-          '#'
-        ),
-        nome_curto: textoAposUltimoChar(item.class.value, '#'),
-      };
-      listaClassesMae.value.push(classItem);
-    });
-    classeMaeSelecionada.value = listaClassesMae.value[0];
-    opcoesClasseMae.value = listaClassesMae.value;
-  } catch (error) {
-    console.error('Erro ao buscar dados:', error);
-  }
+  listaClassesMae.value = await listarClasses(keyword.value);
+  classeMaeSelecionada.value = listaClassesMae.value[0];
+  opcoesClasseMae.value = listaClassesMae.value;
 }
 
 function closeDialog() {
@@ -172,7 +132,7 @@ async function excluir_classe(row: ClasseComum) {
       repository: authStore.get.repositorio_conectado.uri,
     };
     const response = await axios.delete(
-      'http://localhost:5000/classapi/excluir_classe',
+      apiConfig.endpoints.class.delete,
       {
         data,
         headers: { Authorization: 'Bearer ' + authStore.token },
@@ -217,8 +177,8 @@ async function gravarClasse() {
     };
 
     const url = editMode.value
-      ? 'http://localhost:5000/classapi/alterar_classe'
-      : 'http://localhost:5000/classapi/adicionar_classe';
+      ? apiConfig.endpoints.class.update
+      : apiConfig.endpoints.class.add;
     const response = await axios.post(url, data, {
       headers: { Authorization: 'Bearer ' + authStore.token },
     });

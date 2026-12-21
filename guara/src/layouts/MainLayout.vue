@@ -44,18 +44,6 @@ const linksList: EssentialLinkProps[] = [
     link: '/organizacao-estrutura',
   },
   {
-    title: 'Vocabulário',
-    caption: 'Definições de vocabulário e ontologias',
-    icon: 'chat',
-    link: '/vocabulario',
-  },
-  {
-    title: 'Informações do Espaço',
-    caption: 'Endereço, telefone e email',
-    icon: 'rss_feed',
-    link: '/informacoes-espaco',
-  },
-  {
     title: 'Repositórios amigos',
     caption: 'Rede de repositórios conectados',
     icon: 'public',
