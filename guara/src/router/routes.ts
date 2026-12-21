@@ -20,11 +20,6 @@ const routes: RouteRecordRaw[] = [
         component: () => import('pages/estrutura/AbrirEstrutura.vue'),
       },
       {
-        path: 'objetos/:id/midias',
-        component: () => import('pages/objetos/GerenciarMidias.vue'),
-        props: true, // Passa o ID como prop para o componente
-      },
-      {
         path: '/login',
         component: () => import('pages/LoginPage.vue'),
       },

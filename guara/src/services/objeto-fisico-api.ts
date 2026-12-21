@@ -1,21 +1,22 @@
 import {
-  ObjetoDimensional,
+  mostrarPopUpMidias,
+  mostrarPopUpObjetoFis,
   ObjetoFisico,
 } from './../pages/objetos/manter-objeto';
 import { useAuthStore } from 'src/stores/auth-store';
+import { useDadosObjetoFisico } from 'src/stores/objeto-fisico';
 // src/services/api.js
 
 import axios from 'axios';
 import apiConfig from '../apiConfig';
 
-import { useRouter } from 'vue-router';
 import { Dialog, Notify } from 'quasar';
 
 import { ref } from 'vue';
 import { dividirLista, textoAposUltimoChar } from 'src/pages/funcoes';
 
 const authStore = useAuthStore();
-const router = useRouter();
+const objetoStore = useDadosObjetoFisico();
 
 export function gravarObjetoFisico(objeto: ObjetoFisico) {
   fetch(apiConfig.endpoints.fisico.create, {
@@ -46,7 +47,14 @@ export function gravarObjetoFisico(objeto: ObjetoFisico) {
         message: 'Objeto criado com sucesso!',
         timeout: 3000,
       }); // Mostra notificação de sucesso
-      router.push(`/objetos/${data.id}/midias`); // Redireciona para a página de mídias do objeto
+      // Abre o diálogo de mídias do objeto recém-criado
+      objetoStore.setObjeto({
+        ...objeto,
+        id: data.id,
+        repositorio: authStore.get.repositorio_conectado.uri,
+      });
+      mostrarPopUpObjetoFis.value = false;
+      mostrarPopUpMidias.value = true;
     })
     .catch((error) => {
       console.error('Erro ao criar objeto:', error);
