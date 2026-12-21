@@ -13,6 +13,7 @@ import {
   ObjetoDimensional,
   objetoDimensionalVazio,
   ObjetoFisico,
+  rotuloTipoFisico,
   somenteLeituraObjeto,
   tipos_fisicos,
   usuarioAdminLogado,
@@ -80,16 +81,16 @@ const ICONES_DIMENSAO: Record<string, string> = {
 const CORES_TIPO_FISICO: Record<string, string> = {
   Bibliotecario: '#2a78d6',
   Arqueologico: '#eb6834',
-  MuseuLogico: '#1baf7a',
-  'Arquivistico-Documental': '#eda100',
-  'Imagetico-Sonoro': '#e87ba4',
+  Museologico: '#1baf7a',
+  ArquivisticoDocumental: '#eda100',
+  ImageticoSonoro: '#e87ba4',
 };
 const ICONES_TIPO_FISICO: Record<string, string> = {
   Bibliotecario: 'menu_book',
   Arqueologico: 'terrain',
-  MuseuLogico: 'museum',
-  'Arquivistico-Documental': 'folder_open',
-  'Imagetico-Sonoro': 'perm_media',
+  Museologico: 'museum',
+  ArquivisticoDocumental: 'folder_open',
+  ImageticoSonoro: 'perm_media',
 };
 const COR_TIPO_PADRAO = '#898781';
 const ICONE_TIPO_PADRAO = 'category';
@@ -714,7 +715,7 @@ watch(aba, () => {
                         obj.tipoFisicoAbreviado.length
                       "
                     >
-                      · {{ obj.tipoFisicoAbreviado.join(', ') }}
+                      · {{ obj.tipoFisicoAbreviado.map(rotuloTipoFisico).join(', ') }}
                     </span>
                   </div>
                   <div class="objeto-card-resumo">

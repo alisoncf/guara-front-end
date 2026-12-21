@@ -16,6 +16,10 @@ const routes: RouteRecordRaw[] = [
         component: () => import('pages/repositorios/AbrirRepositorios.vue'),
       },
       {
+        path: 'vocabulario',
+        component: () => import('pages/vocabulario/VocabularioPage.vue'),
+      },
+      {
         path: 'organizacao-estrutura',
         component: () => import('pages/estrutura/AbrirEstrutura.vue'),
       },

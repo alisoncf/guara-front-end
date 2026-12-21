@@ -38,6 +38,12 @@ const linksList: EssentialLinkProps[] = [
     link: '/abrir-colecoes',
   },
   {
+    title: 'Vocabulário',
+    caption: 'Campos de cada tipo de objeto',
+    icon: 'menu_book',
+    link: '/vocabulario',
+  },
+  {
     title: 'Organização e Estrutura',
     caption: 'Definição da estrutura do espaço de memória',
     icon: 'corporate_fare',
