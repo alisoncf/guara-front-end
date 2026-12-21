@@ -83,19 +83,23 @@ export function addRelacao(tripla: Tripla) {
   })
     .then(async (response) => {
       if (!response.ok) {
-        const errorMessage = await response.text(); // Lê o corpo da resposta para detalhes do erro
-        throw new Error(
-          `Erro ${response.status}: ${
-            errorMessage || 'Não foi possível gravar o objeto.'
-          }`
-        );
+        // O back-end responde { error, message }; mostra só a mensagem
+        // (ex.: "a ligação formaria um ciclo" entre lugares).
+        const corpo = await response.text();
+        let mensagem = corpo;
+        try {
+          mensagem = JSON.parse(corpo).message || corpo;
+        } catch {
+          // corpo não é JSON: mostra como veio
+        }
+        throw new Error(mensagem || `Erro ${response.status}.`);
       }
       return response.json(); // Se tudo estiver OK, parseia o JSON
     })
-    .then((data) => {
+    .then(() => {
       Notify.create({
         type: 'positive',
-        message: 'relação adiciona!',
+        message: 'Relação adicionada.',
         timeout: 3000,
       }); // Mostra notificação de sucesso
     })
@@ -243,6 +247,7 @@ export async function pesquisarObjetosDim(obj: ObjetoDimensional) {
       inicio: item.inicio?.value ?? '',
       fim: item.fim?.value ?? '',
       periodicidade: item.periodicidade?.value ?? '',
+      lugarMaior: item.lugarMaior?.value ?? '',
       repositorio: authStore.get.repositorio_conectado.uri,
       id: textoAposUltimoChar(item.obj.value, '#'),
     })) as ObjetoDimensional[];

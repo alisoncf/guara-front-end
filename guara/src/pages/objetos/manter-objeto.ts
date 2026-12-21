@@ -144,8 +144,10 @@ export interface ObjetoDimensional {
   localNascimentoTitulo?: string;
   localMorte?: string;
   localMorteTitulo?: string;
-  // Evento: Única, Semanal, Mensal ou Anual.
+  // Evento: Única, Semanal, Mensal, Semestral, Anual, Bienal ou Irregular.
   periodicidade?: string;
+  // Lugar: títulos dos lugares maiores (relação "onde" entre lugares), só leitura.
+  lugarMaior?: string;
   // "Outros dados": valores do vocabulário, { uri da propriedade: valor }.
   vocabulario?: Record<string, string>;
 }
@@ -183,6 +185,7 @@ export function objetoDimensionalVazio(): ObjetoDimensional {
     localMorte: '',
     localMorteTitulo: '',
     periodicidade: '',
+    lugarMaior: '',
     vocabulario: {},
   };
 }
@@ -213,7 +216,14 @@ export interface Evento {
   obj: ObjetoDimensional;
   inicio: string;
   fim: string;
-  periodicidade: 'Mensal' | 'Anual' | 'Semanal';
+  periodicidade:
+    | 'Única'
+    | 'Semanal'
+    | 'Mensal'
+    | 'Semestral'
+    | 'Anual'
+    | 'Bienal'
+    | 'Irregular';
 }
 export interface Arquivo {
   nome: string;
