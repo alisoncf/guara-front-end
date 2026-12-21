@@ -85,7 +85,9 @@ async function carregarValoresVocabulario(id: string, repositorio: string) {
 }
 
 // ---- Dados básicos por dimensão -------------------------------------
-const PERIODICIDADES = ['Única', 'Semanal', 'Mensal', 'Anual'];
+const PERIODICIDADES = [
+  'Única', 'Semanal', 'Mensal', 'Semestral', 'Anual', 'Bienal', 'Irregular',
+];
 // Campos de cada dimensão (os demais vão vazios ao gravar: o back-end
 // recusa valor num campo de outra dimensão).
 const CAMPOS_POR_DIMENSAO: Record<string, string[]> = {
@@ -167,6 +169,7 @@ function objetoParaEnviar(): ObjetoDimensional | null {
   const dados: ObjetoDimensional = { ...objeto.value, tipo: tipoSelecionado.value };
   const camposDaDimensao = CAMPOS_POR_DIMENSAO[dimensaoAtual.value] || [];
   const registro = dados as unknown as Record<string, unknown>;
+  delete registro.lugarMaior; // só leitura: editado em Relações
   for (const campo of TODOS_CAMPOS_BASICOS) {
     if (!camposDaDimensao.includes(campo)) {
       registro[campo] = '';
@@ -459,6 +462,12 @@ function irParaRelacaoDimensao(dim: Dimensao) {
   useObjetoStore.setObjeto(objeto.value);
   mostrarPopUpRelacoes.value = true;
 }
+// O lugar maior é a relação central "onde" entre dois lugares: é editado
+// em Relações, filtrado por Lugar.
+function irParaLugarMaior() {
+  const lugar = listaDim.find((d) => d.tipo.toLowerCase() === 'lugar');
+  if (lugar) irParaRelacaoDimensao(lugar);
+}
 onBeforeMount(() => {
   console.log('montando');
 });
@@ -583,6 +592,30 @@ onBeforeMount(() => {
                     flat
                     size="smaller"
                   />
+                </template>
+              </q-input>
+              <q-input
+                v-if="dimensaoAtual == 'lugar'"
+                :model-value="objeto.lugarMaior || ''"
+                label="Fica em (lugar maior)"
+                :hint="
+                  objeto.id
+                    ? 'Relação “onde” com outro lugar. Para mudar, use Relações de Lugar.'
+                    : 'Salve o lugar para ligá-lo ao lugar maior em Relações de Lugar.'
+                "
+                outlined
+                readonly
+              >
+                <template v-slot:append>
+                  <q-btn
+                    icon="place"
+                    flat
+                    size="smaller"
+                    :disable="!objeto.id"
+                    @click="irParaLugarMaior"
+                  >
+                    <q-tooltip>Relações de Lugar</q-tooltip>
+                  </q-btn>
                 </template>
               </q-input>
 
