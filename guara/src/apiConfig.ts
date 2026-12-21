@@ -53,6 +53,8 @@ const apiConfig = {
       getFile: baseURL + '/uploadapi/midias',
     },
     cidadeai: baseURL + '/ia/cidades',
+    // Busca em linguagem natural (pública). A barra final evita o redirect do Flask.
+    busca: baseURL + '/busca/',
     eventoai: baseURL + '/ia/eventos',
 
     listar_repo: baseURL + '/repositorios/list',

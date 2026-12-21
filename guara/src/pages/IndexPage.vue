@@ -7,12 +7,19 @@ import { listarRepositorios } from 'src/services/api-repo';
 import { Notify } from 'quasar';
 import { useDadosObjetoFisico } from 'src/stores/objeto-fisico';
 import {
+  DimMapping,
+  mostrarPopUpObjetoDim,
   mostrarPopUpObjetoFis,
+  ObjetoDimensional,
   ObjetoFisico,
   somenteLeituraObjeto,
 } from './objetos/manter-objeto';
 import GrafoRedeObjetos from 'src/components/GrafoRedeObjetos.vue';
 import ConsultaSparql from 'src/components/ConsultaSparql.vue';
+import BuscaAcervo from 'src/components/BuscaAcervo.vue';
+import { RegistroBusca } from 'src/services/api-busca';
+import { pesquisarObjetosFisicos } from 'src/services/objeto-fisico-api';
+import { pesquisarObjetosDim } from 'src/services/api-objeto-dim';
 
 const router = useRouter();
 const store = useAuthStore();
@@ -105,6 +112,47 @@ function abrirObjetoDoGrafo(payload: {
   }
   router.push('/abrir-colecoes');
 }
+// A busca devolve só URI, título e tipo de cada registro: procura o objeto
+// completo pelo título e abre o diálogo dele só para leitura, como o grafo.
+async function abrirRegistroDaBusca(registro: RegistroBusca) {
+  const repo = repositorioAtual.value;
+  if (!repo) return;
+  entrarNoRepositorio(repo);
+
+  if (registro.tipo === 'registro') {
+    const lista = await pesquisarObjetosFisicos(
+      { descricao: registro.titulo } as ObjetoFisico,
+      repo.uri
+    );
+    const objeto = lista.find((o) => o.obj === registro.uri);
+    if (objeto) {
+      useObjetoStore.setObjeto(objeto);
+      somenteLeituraObjeto.value = true;
+      mostrarPopUpObjetoFis.value = true;
+      router.push('/abrir-colecoes');
+      return;
+    }
+  } else {
+    const lista = await pesquisarObjetosDim({
+      descricao: registro.titulo,
+      tipo: DimMapping(registro.tipo),
+    } as ObjetoDimensional);
+    const objeto = lista.find((o) => o.obj === registro.uri);
+    if (objeto) {
+      useObjetoStore.setObjetoDim(objeto);
+      useObjetoStore.setObjeto(objeto as unknown as ObjetoFisico);
+      somenteLeituraObjeto.value = true;
+      mostrarPopUpObjetoDim.value = true;
+      router.push('/abrir-colecoes');
+      return;
+    }
+  }
+  Notify.create({
+    type: 'warning',
+    message: `Não consegui abrir "${registro.titulo}".`,
+    position: 'top',
+  });
+}
 onBeforeMount(() => {
   listarRepo();
 });
@@ -183,6 +231,16 @@ onBeforeMount(() => {
             GitHub
           </q-btn>
         </div>
+      </div>
+    </section>
+
+    <!-- BUSCA EM LINGUAGEM NATURAL -->
+    <section v-if="repositorioAtual" class="busca">
+      <div class="busca-inner">
+        <BuscaAcervo
+          :repositorio="repositorioAtual"
+          @abrir-registro="abrirRegistroDaBusca"
+        />
       </div>
     </section>
 
@@ -405,6 +463,17 @@ onBeforeMount(() => {
   max-width: 900px;
   margin: 0 auto;
   text-align: center;
+}
+
+/* BUSCA */
+.busca {
+  background: #fff;
+  padding: 36px 24px;
+  border-bottom: 1px solid #edeef3;
+}
+.busca-inner {
+  max-width: 900px;
+  margin: 0 auto;
 }
 
 /* DADOS ABERTOS */
