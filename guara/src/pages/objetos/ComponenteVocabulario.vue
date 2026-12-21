@@ -1,53 +1,68 @@
 <script setup lang="ts">
-import { CampoVocabulario } from './vocabularioSchema';
+import {
+  CampoVocabulario,
+  dicaDoTipo,
+  validarValor,
+} from './vocabularioSchema';
 
-// Genérico de propósito: não conhece "ISBN", "DataMorte" nem nenhum campo
-// específico, e não sabe de qual domínio (tipo físico, dimensão, o que
-// vier depois) os campos vieram - só desenha o que o chamador já filtrou
-// e mandou em `campos` (ver vocabularioFisico.ts / vocabularioDimensional.ts).
-// Reaproveitável em qualquer diálogo que precise de "outros dados" vindos
-// de um vocabulário por tipo.
+// Desenha os campos de "Outros dados" que o chamador já calculou para o(s)
+// tipo(s) do objeto (ver camposDosTipos em services/api-vocabulario.ts).
+// Não conhece nenhum campo específico: tudo vem do perfil do tipo.
 const props = defineProps<{
+  // { uri da propriedade: valor }
   modelValue?: Record<string, string>;
-  // Campos já filtrados pro(s) tipo(s) do objeto (camposParaTipos(),
-  // camposParaTiposDimensao(), ou o que outro domínio vier a usar).
   campos: CampoVocabulario[];
-  // Só usado pra decidir a mensagem "nenhum tipo escolhido ainda" -
-  // tanto faz se são tipoFisico ou tipo de dimensão.
+  // Só para a mensagem "nenhum tipo escolhido ainda".
   tipos: string[];
   somenteLeitura?: boolean;
+  carregando?: boolean;
+  erro?: string;
 }>();
 
 const emit = defineEmits<{
   (e: 'update:modelValue', valor: Record<string, string>): void;
 }>();
 
-function valorDoCampo(chave: string): string {
-  return props.modelValue?.[chave] ?? '';
+function valorDoCampo(uri: string): string {
+  return props.modelValue?.[uri] ?? '';
 }
-function atualizarCampo(chave: string, valor: string) {
-  emit('update:modelValue', { ...(props.modelValue || {}), [chave]: valor });
+function atualizarCampo(uri: string, valor: string) {
+  emit('update:modelValue', { ...(props.modelValue || {}), [uri]: valor });
+}
+function regras(campo: CampoVocabulario) {
+  return [(v: string) => validarValor(campo.tipoDado, v) || true];
+}
+function dica(campo: CampoVocabulario): string {
+  return [campo.ajuda, dicaDoTipo(campo.tipoDado)].filter((t) => t).join(' · ');
 }
 </script>
 
 <template>
-  <div v-if="tipos.length === 0" class="text-grey-7 q-pa-md text-center">
-    Escolha ao menos um tipo na aba "Dados básicos" pra ver os campos
+  <div v-if="erro" class="text-negative q-pa-md text-center">
+    {{ erro }}
+  </div>
+  <div v-else-if="carregando" class="q-pa-md text-center">
+    <q-spinner-dots size="md" />
+  </div>
+  <div v-else-if="tipos.length === 0" class="text-grey-7 q-pa-md text-center">
+    Escolha ao menos um tipo na aba "Dados básicos" para ver os campos
     específicos daquele tipo.
   </div>
   <div v-else-if="campos.length === 0" class="text-grey-7 q-pa-md text-center">
-    Nenhum campo adicional definido pro(s) tipo(s) escolhido(s) ainda.
+    Nenhum campo adicional definido para o(s) tipo(s) escolhido(s).
   </div>
   <div v-else class="q-gutter-y-md">
     <q-input
       v-for="campo in campos"
-      :key="campo.chave"
-      :model-value="valorDoCampo(campo.chave)"
-      @update:model-value="(v) => atualizarCampo(campo.chave, String(v ?? ''))"
+      :key="campo.uri"
+      :model-value="valorDoCampo(campo.uri)"
+      @update:model-value="(v) => atualizarCampo(campo.uri, String(v ?? ''))"
       :label="campo.rotulo"
-      :hint="campo.ajuda"
-      :type="campo.tipoDado === 'numero' ? 'number' : campo.tipoDado === 'data' ? 'date' : 'text'"
-      :autogrow="campo.tipoDado === 'textarea'"
+      :hint="dica(campo)"
+      :rules="regras(campo)"
+      :type="campo.multilinha ? 'textarea' : 'text'"
+      :autogrow="campo.multilinha"
+      lazy-rules
       outlined
       :readonly="somenteLeitura"
     />

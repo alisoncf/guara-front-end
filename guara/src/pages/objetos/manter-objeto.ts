@@ -56,10 +56,8 @@ export interface ObjetoFisico {
   lon: string;
   inicio: string;
   fim: string;
-  // "Outros dados": propriedades do guaraonto específicas do(s) tipo(s)
-  // físico(s) do objeto (ex.: ISBN pra Bibliotecário). Opcional porque
-  // objetos já salvos antes dessa feature não têm essa chave ainda - ver
-  // vocabularioFisico.ts pro schema de quais campos existem por tipo.
+  // "Outros dados": valores do vocabulário, { uri da propriedade: valor }.
+  // Os campos vêm dos perfis da API (ver services/api-vocabulario.ts).
   vocabulario?: Record<string, string>;
 }
 export function DimMapping(tipo: string): Dimensao {
@@ -137,8 +135,18 @@ export interface ObjetoDimensional {
   lon: string;
   inicio: string;
   fim: string;
-  // "Outros dados": propriedades do guaraonto específicas do tipo de
-  // dimensão do objeto (ex.: DataMorte pra Pessoa). Ver vocabularioDimensional.ts.
+  // Dados básicos de cada dimensão (ver CAMPOS_BASICOS em dimapi.py).
+  // Pessoa: datas aceitam AAAA, AAAA-MM ou AAAA-MM-DD; local = URI de um Lugar.
+  dataNascimento?: string;
+  dataMorte?: string;
+  apelido?: string;
+  localNascimento?: string;
+  localNascimentoTitulo?: string;
+  localMorte?: string;
+  localMorteTitulo?: string;
+  // Evento: Única, Semanal, Mensal ou Anual.
+  periodicidade?: string;
+  // "Outros dados": valores do vocabulário, { uri da propriedade: valor }.
   vocabulario?: Record<string, string>;
 }
 
@@ -167,6 +175,14 @@ export function objetoDimensionalVazio(): ObjetoDimensional {
     lon: '',
     fim: '',
     inicio: '',
+    dataNascimento: '',
+    dataMorte: '',
+    apelido: '',
+    localNascimento: '',
+    localNascimentoTitulo: '',
+    localMorte: '',
+    localMorteTitulo: '',
+    periodicidade: '',
     vocabulario: {},
   };
 }
@@ -283,13 +299,32 @@ export function listaRelacoes() {
   return relacoes.value;
 }
 
+// Valores = nomes das classes na ontologia (obj:Museologico etc.).
 export const tipos_fisicos = [
   { label: 'Bibliotecário', value: 'Bibliotecario' },
   { label: 'Arqueológico', value: 'Arqueologico' },
-  { label: 'Museológico', value: 'MuseuLogico' },
-  { label: 'Arquivístico-Documental', value: 'Arquivistico-Documental' },
-  { label: 'Imagético-Sonoro', value: 'Imagetico-Sonoro' },
+  { label: 'Museológico', value: 'Museologico' },
+  { label: 'Arquivístico-Documental', value: 'ArquivisticoDocumental' },
+  { label: 'Imagético-Sonoro', value: 'ImageticoSonoro' },
 ];
+
+// Nomes usados antes da etapa 1 do vocabulário, ainda gravados em objetos
+// que não passaram pelo script de migração.
+const NOMES_ANTIGOS_TIPO_FISICO: Record<string, string> = {
+  MuseuLogico: 'Museologico',
+  'Arquivistico-Documental': 'ArquivisticoDocumental',
+  'Imagetico-Sonoro': 'ImageticoSonoro',
+};
+export function normalizarTipoFisico(nome: string): string {
+  return NOMES_ANTIGOS_TIPO_FISICO[nome] || nome;
+}
+export function uriTipoFisico(nome: string): string {
+  return 'http://guara.ueg.br/ontologias/v1/objetos#' + normalizarTipoFisico(nome);
+}
+export function rotuloTipoFisico(nome: string): string {
+  const valor = normalizarTipoFisico(nome);
+  return tipos_fisicos.find((t) => t.value === valor)?.label || nome;
+}
 
 export interface LabelValue {
   label: string;

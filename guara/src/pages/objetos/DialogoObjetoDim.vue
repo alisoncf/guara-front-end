@@ -19,6 +19,7 @@ import {
   addRelacao,
   gravarObjetoDim,
   id_novo_objeto_dim_gravado,
+  pesquisarObjetosDim,
   pesquisarRelacoes,
   removerRelacao,
 } from 'src/services/api-objeto-dim';
@@ -31,7 +32,19 @@ import {
 } from 'src/services/api';
 import { ClasseComum } from '../tipos';
 import ComponenteVocabulario from './ComponenteVocabulario.vue';
-import { camposParaTiposDimensao } from './vocabularioDimensional';
+import {
+  DICA_DATA,
+  valoresParaEnviar,
+  validarValor,
+} from './vocabularioSchema';
+import {
+  camposDosTipos,
+  carregarPerfis,
+  carregandoVocabulario,
+  erroVocabulario,
+  lerValoresVocabulario,
+} from 'src/services/api-vocabulario';
+import { Notify } from 'quasar';
 const useObjetoStore = useDadosObjetoFisico();
 const listaDim = ListaTipoDim();
 const tipoSelecionado = ref(DimMapping('pessoa') as Dimensao);
@@ -39,12 +52,158 @@ const abaObjeto = ref<'basicos' | 'outros'>('basicos');
 const objeto = ref<ObjetoDimensional>(objetoDimensionalVazio());
 
 // Objeto dimensional só tem um tipo por vez (diferente do físico, que
-// aceita vários) - camposParaTiposDimensao() já aceita lista, então só
-// embrulha num array de 1.
-const tiposVocabulario = computed(() => [tipoSelecionado.value.tipo]);
-const camposVocabulario = computed(() =>
-  camposParaTiposDimensao(tiposVocabulario.value)
+// aceita vários).
+const tiposVocabulario = computed(() =>
+  tipoSelecionado.value?.uri ? [tipoSelecionado.value.uri] : []
 );
+const camposVocabulario = computed(() =>
+  camposDosTipos(tiposVocabulario.value)
+);
+const dimensaoAtual = computed(() =>
+  (tipoSelecionado.value?.tipo || '').toLowerCase()
+);
+
+// Valores do vocabulário de um objeto já gravado só são enviados se foram
+// lidos: senão, campos vazios na tela apagariam o que está gravado.
+const valoresVocabularioLidos = ref(true);
+const carregandoValores = ref(false);
+async function carregarValoresVocabulario(id: string, repositorio: string) {
+  valoresVocabularioLidos.value = false;
+  carregandoValores.value = true;
+  try {
+    objeto.value.vocabulario = await lerValoresVocabulario(id, repositorio);
+    valoresVocabularioLidos.value = true;
+  } catch (erro) {
+    Notify.create({
+      type: 'warning',
+      message:
+        'Não foi possível ler os outros dados do objeto; eles não serão alterados ao gravar.',
+    });
+  } finally {
+    carregandoValores.value = false;
+  }
+}
+
+// ---- Dados básicos por dimensão -------------------------------------
+const PERIODICIDADES = ['Única', 'Semanal', 'Mensal', 'Anual'];
+// Campos de cada dimensão (os demais vão vazios ao gravar: o back-end
+// recusa valor num campo de outra dimensão).
+const CAMPOS_POR_DIMENSAO: Record<string, string[]> = {
+  pessoa: ['dataNascimento', 'dataMorte', 'apelido', 'localNascimento', 'localMorte'],
+  lugar: ['coordenadas'],
+  tempo: ['inicio', 'fim'],
+  evento: ['inicio', 'fim', 'periodicidade'],
+};
+const TODOS_CAMPOS_BASICOS = [
+  'dataNascimento', 'dataMorte', 'apelido', 'localNascimento', 'localMorte',
+  'coordenadas', 'inicio', 'fim', 'periodicidade',
+];
+const CAMPOS_DATA: Record<string, string> = {
+  dataNascimento: 'Data de nascimento',
+  dataMorte: 'Data de morte',
+  inicio: 'Início',
+  fim: 'Fim',
+};
+const RE_COORDENADAS = /^\s*-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?\s*$/;
+function validarCoordenadas(v: string): string {
+  const texto = (v || '').trim();
+  if (!texto) return '';
+  if (!RE_COORDENADAS.test(texto)) {
+    return 'Use latitude, longitude com ponto decimal (ex.: -16.68, -49.25)';
+  }
+  const [lat, lon] = texto.split(',').map((x) => Number(x));
+  if (Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+    return 'Latitude entre -90 e 90, longitude entre -180 e 180';
+  }
+  return '';
+}
+const regraData = [(v: string) => validarValor('data', v) || true];
+const regraCoordenadas = [(v: string) => validarCoordenadas(v) || true];
+
+// Locais de nascimento e morte: busca entre os Lugares do repositório.
+interface OpcaoLugar {
+  label: string;
+  value: string;
+}
+const opcoesLugar = ref<OpcaoLugar[]>([]);
+function opcoesIniciaisLugar(): OpcaoLugar[] {
+  const opcoes: OpcaoLugar[] = [];
+  if (objeto.value.localNascimento) {
+    opcoes.push({
+      label: objeto.value.localNascimentoTitulo || objeto.value.localNascimento,
+      value: objeto.value.localNascimento,
+    });
+  }
+  if (objeto.value.localMorte && objeto.value.localMorte !== objeto.value.localNascimento) {
+    opcoes.push({
+      label: objeto.value.localMorteTitulo || objeto.value.localMorte,
+      value: objeto.value.localMorte,
+    });
+  }
+  return opcoes;
+}
+async function filtrarLugares(valor: string, atualizar: FuncaoComCallback) {
+  const busca = objetoDimensionalVazio();
+  busca.descricao = valor;
+  busca.tipo = DimMapping('lugar');
+  const lugares = await pesquisarObjetosDim(busca);
+  atualizar(() => {
+    opcoesLugar.value = lugares.map((l) => ({ label: l.titulo, value: l.obj }));
+  });
+}
+function rotuloLugar(uri?: string): string {
+  if (!uri) return '';
+  return (
+    opcoesLugar.value.find((o) => o.value === uri)?.label ||
+    (uri === objeto.value.localNascimento ? objeto.value.localNascimentoTitulo : '') ||
+    (uri === objeto.value.localMorte ? objeto.value.localMorteTitulo : '') ||
+    textoAposUltimoChar(uri, '#')
+  );
+}
+
+// Cópia do objeto para enviar ao back-end, ou null se algum campo estiver
+// em formato inválido (já avisa o usuário).
+function objetoParaEnviar(): ObjetoDimensional | null {
+  const dados: ObjetoDimensional = { ...objeto.value, tipo: tipoSelecionado.value };
+  const camposDaDimensao = CAMPOS_POR_DIMENSAO[dimensaoAtual.value] || [];
+  const registro = dados as unknown as Record<string, unknown>;
+  for (const campo of TODOS_CAMPOS_BASICOS) {
+    if (!camposDaDimensao.includes(campo)) {
+      registro[campo] = '';
+    } else if (registro[campo] == null) {
+      registro[campo] = '';
+    }
+  }
+  for (const [campo, rotulo] of Object.entries(CAMPOS_DATA)) {
+    if (camposDaDimensao.includes(campo) && validarValor('data', String(registro[campo] || ''))) {
+      abaObjeto.value = 'basicos';
+      Notify.create({ type: 'negative', message: `Confira o campo "${rotulo}".` });
+      return null;
+    }
+  }
+  if (camposDaDimensao.includes('coordenadas') && validarCoordenadas(dados.coordenadas)) {
+    abaObjeto.value = 'basicos';
+    Notify.create({ type: 'negative', message: 'Confira as coordenadas.' });
+    return null;
+  }
+  const invalido = camposVocabulario.value.find((c) =>
+    validarValor(c.tipoDado, objeto.value.vocabulario?.[c.uri] || '')
+  );
+  if (invalido) {
+    abaObjeto.value = 'outros';
+    Notify.create({
+      type: 'negative',
+      message: `Confira o campo "${invalido.rotulo}" em Outros dados.`,
+    });
+    return null;
+  }
+  if (valoresVocabularioLidos.value) {
+    dados.vocabulario = valoresParaEnviar(objeto.value.vocabulario, camposVocabulario.value);
+  } else {
+    delete dados.vocabulario;
+  }
+  return dados;
+}
 
 // Coleção (classe da estrutura do acervo) à qual o objeto vai ser
 // relacionado ao salvar - evita ter que abrir "Adicionar Relação" à parte.
@@ -108,6 +267,7 @@ async function carregarColecaoAtual(objUri: string) {
 watchEffect(() => {
   if (mostrarPopUpObjetoDim.value) {
     abaObjeto.value = 'basicos';
+    carregarPerfis();
     carregar();
     if (listaColecoes.value.length === 0) {
       carregarColecoes();
@@ -126,13 +286,18 @@ function carregar() {
     tipoSelecionado.value = DimMapping(
       textoAposUltimoChar(objeto.value.tipo, '#')
     );
-    // Objetos gravados antes desta feature (ou vindos do backend, que
-    // ainda não devolve essa chave) chegam sem "vocabulario".
-    objeto.value.vocabulario = { ...(objeto.value.vocabulario || {}) };
+    objeto.value.vocabulario = {};
+    opcoesLugar.value = opcoesIniciaisLugar();
+    carregarValoresVocabulario(
+      objeto.value.id,
+      objeto.value.repositorio || useObjetoStore.getObjetoDim.repositorio
+    );
     carregarColecaoAtual(objeto.value.obj);
   } else {
     objeto.value = objetoDimensionalVazio();
     tipoSelecionado.value = DimMapping('pessoa');
+    valoresVocabularioLidos.value = true;
+    opcoesLugar.value = [];
   }
 }
 
@@ -143,11 +308,15 @@ async function gravar() {
   if (somenteLeituraObjeto.value) {
     return;
   }
+  const dados = objetoParaEnviar();
+  if (!dados) {
+    return;
+  }
   objeto.value.tipo = tipoSelecionado.value;
   const eraNovo = objeto.value.id == '';
 
   try {
-    await gravarObjetoDim(objeto.value);
+    await gravarObjetoDim(dados);
   } catch (error) {
     // gravarObjetoDim já mostrou o Notify de erro — só interrompe aqui
     // para não seguir como se a gravação tivesse dado certo
@@ -267,10 +436,9 @@ function novo() {
   if (somenteLeituraObjeto.value) {
     return;
   }
-  objeto.value.titulo = '';
-  objeto.value.descricao = '';
-  objeto.value.resumo = '';
-  objeto.value.id = '';
+  objeto.value = { ...objetoDimensionalVazio(), tipo: tipoSelecionado.value };
+  valoresVocabularioLidos.value = true;
+  opcoesLugar.value = [];
 }
 function iconeDimensao(tipo: string): string {
   switch (tipo.toLowerCase()) {
@@ -399,11 +567,13 @@ onBeforeMount(() => {
                 :readonly="somenteLeituraObjeto"
               />
               <q-input
-                v-if="tipoSelecionado.tipo.toLowerCase() == 'lugar'"
+                v-if="dimensaoAtual == 'lugar'"
                 v-model="objeto.coordenadas"
-                label="Coordenadas (latitude,longitude)"
+                label="Coordenadas (latitude, longitude)"
+                hint="Ex.: -16.68, -49.25"
+                :rules="regraCoordenadas"
+                lazy-rules
                 outlined
-                title="uma versão resumida para o usuário ter uma visão geral"
                 :readonly="somenteLeituraObjeto"
               >
                 <template v-slot:append>
@@ -415,21 +585,121 @@ onBeforeMount(() => {
                   />
                 </template>
               </q-input>
-              <q-input
-                v-if="tipoSelecionado.tipo.toLowerCase() == 'evento'"
-                v-model="objeto.inicio"
-                label="Data de Início"
+
+              <template v-if="dimensaoAtual == 'pessoa'">
+                <q-input
+                  v-model="objeto.apelido"
+                  label="Apelido"
+                  outlined
+                  :readonly="somenteLeituraObjeto"
+                />
+                <div class="row q-col-gutter-md">
+                  <q-input
+                    class="col-12 col-sm-6"
+                    v-model="objeto.dataNascimento"
+                    label="Data de nascimento"
+                    :hint="DICA_DATA"
+                    :rules="regraData"
+                    lazy-rules
+                    outlined
+                    :readonly="somenteLeituraObjeto"
+                  />
+                  <q-input
+                    class="col-12 col-sm-6"
+                    v-model="objeto.dataMorte"
+                    label="Data de morte"
+                    :hint="DICA_DATA"
+                    :rules="regraData"
+                    lazy-rules
+                    outlined
+                    :readonly="somenteLeituraObjeto"
+                  />
+                </div>
+                <div class="row q-col-gutter-md">
+                  <q-select
+                    class="col-12 col-sm-6"
+                    v-model="objeto.localNascimento"
+                    :options="opcoesLugar"
+                    :display-value="rotuloLugar(objeto.localNascimento)"
+                    label="Local de nascimento"
+                    hint="Digite para buscar entre os Lugares cadastrados"
+                    use-input
+                    input-debounce="300"
+                    emit-value
+                    map-options
+                    clearable
+                    outlined
+                    :disable="somenteLeituraObjeto"
+                    @filter="filtrarLugares"
+                  >
+                    <template v-slot:no-option>
+                      <q-item>
+                        <q-item-section class="text-grey">
+                          Nenhum Lugar encontrado
+                        </q-item-section>
+                      </q-item>
+                    </template>
+                  </q-select>
+                  <q-select
+                    class="col-12 col-sm-6"
+                    v-model="objeto.localMorte"
+                    :options="opcoesLugar"
+                    :display-value="rotuloLugar(objeto.localMorte)"
+                    label="Local de morte"
+                    hint="Digite para buscar entre os Lugares cadastrados"
+                    use-input
+                    input-debounce="300"
+                    emit-value
+                    map-options
+                    clearable
+                    outlined
+                    :disable="somenteLeituraObjeto"
+                    @filter="filtrarLugares"
+                  >
+                    <template v-slot:no-option>
+                      <q-item>
+                        <q-item-section class="text-grey">
+                          Nenhum Lugar encontrado
+                        </q-item-section>
+                      </q-item>
+                    </template>
+                  </q-select>
+                </div>
+              </template>
+
+              <div
+                v-if="dimensaoAtual == 'tempo' || dimensaoAtual == 'evento'"
+                class="row q-col-gutter-md"
+              >
+                <q-input
+                  class="col-12 col-sm-6"
+                  v-model="objeto.inicio"
+                  label="Início"
+                  :hint="DICA_DATA"
+                  :rules="regraData"
+                  lazy-rules
+                  outlined
+                  :readonly="somenteLeituraObjeto"
+                />
+                <q-input
+                  class="col-12 col-sm-6"
+                  v-model="objeto.fim"
+                  label="Fim"
+                  :hint="DICA_DATA"
+                  :rules="regraData"
+                  lazy-rules
+                  outlined
+                  :readonly="somenteLeituraObjeto"
+                />
+              </div>
+              <q-select
+                v-if="dimensaoAtual == 'evento'"
+                v-model="objeto.periodicidade"
+                :options="PERIODICIDADES"
+                label="Periodicidade"
+                clearable
                 outlined
-                title="uma data inicial ou um período inicial aproximado"
-                :readonly="somenteLeituraObjeto"
-              />
-              <q-input
-                v-if="tipoSelecionado.tipo.toLowerCase() == 'evento'"
-                v-model="objeto.fim"
-                label="Data de Encerramento"
-                outlined
-                title="uma data inicial ou um período final aproximado"
-                :readonly="somenteLeituraObjeto"
+                :disable="somenteLeituraObjeto"
               />
               <q-select
                 v-model="colecoesSelecionadas"
@@ -487,6 +757,8 @@ onBeforeMount(() => {
                 :campos="camposVocabulario"
                 :tipos="tiposVocabulario"
                 :somente-leitura="somenteLeituraObjeto"
+                :carregando="carregandoVocabulario || carregandoValores"
+                :erro="erroVocabulario"
               />
             </q-tab-panel>
           </q-tab-panels>

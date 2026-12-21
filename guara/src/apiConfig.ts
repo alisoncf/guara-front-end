@@ -42,6 +42,10 @@ const apiConfig = {
       delete: baseURL + '/fis/delete',
       update: baseURL + '/fis/update',
     },
+    vocabulario: {
+      list: baseURL + '/vocabulario',
+      valores: baseURL + '/vocabulario/valores',
+    },
     midias: {
       list: baseURL + '/midias/list',
       upload: baseURL + '/uploadapi/upload',

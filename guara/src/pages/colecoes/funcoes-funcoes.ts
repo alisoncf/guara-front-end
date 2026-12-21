@@ -1,5 +1,6 @@
 import { mapearPropriedade, textoAposUltimoChar } from '../funcoes';
 import { Coluna } from '../tipos';
+import { rotuloTipoFisico } from '../objetos/manter-objeto';
 
 export const colunasFisico = [
   { name: '#', label: '#', align: 'left' },
@@ -32,7 +33,7 @@ export const colunasFisico = [
     name: 'tipo de coleção',
     label: 'Tipo',
     align: 'left',
-    field: (row) => row.tipoFisicoAbreviado.join(', '),
+    field: (row) => row.tipoFisicoAbreviado.map(rotuloTipoFisico).join(', '),
   },
 
   { name: 'acoes', label: 'Ações', align: 'center' },

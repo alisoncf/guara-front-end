@@ -1,6 +1,7 @@
 import {
   mostrarPopUpMidias,
   mostrarPopUpObjetoFis,
+  normalizarTipoFisico,
   ObjetoFisico,
 } from './../pages/objetos/manter-objeto';
 import { useAuthStore } from 'src/stores/auth-store';
@@ -106,7 +107,7 @@ export async function pesquisarObjetosFisicos(
       tipoFisico: dividirLista(item.tipos?.value),
       repositorio: uri,
       tipoFisicoAbreviado: dividirLista(item.tipos?.value).map(
-        (tipo: string) => textoAposUltimoChar(tipo, '#')
+        (tipo: string) => normalizarTipoFisico(textoAposUltimoChar(tipo, '#'))
       ),
       id: textoAposUltimoChar(item.obj.value, '#'),
     })) as ObjetoFisico[];

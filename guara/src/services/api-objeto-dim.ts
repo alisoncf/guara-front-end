@@ -218,7 +218,7 @@ export async function pesquisarObjetosDim(obj: ObjetoDimensional) {
       obj: item.obj.value,
       titulo: item.titulo.value,
       resumo: item.resumo.value,
-      descricao: item.descricao.value,
+      descricao: item.descricao?.value ?? '',
       // Objeto dimensional nem sempre está ligado a uma coleção - por isso
       // vem opcional (?). O nome do campo às vezes vem como "colecao"
       // (singular, igual à busca de objetos físicos), então tenta os dois.
@@ -232,6 +232,17 @@ export async function pesquisarObjetosDim(obj: ObjetoDimensional) {
       lon: item.lon ? item.lon.value : '',
       coordenadas:
         item.lat && item.lon ? item.lat.value + ', ' + item.lon.value : '',
+      // Dados básicos de cada dimensão (vazios quando não se aplicam).
+      dataNascimento: item.dataNascimento?.value ?? '',
+      dataMorte: item.dataMorte?.value ?? '',
+      apelido: item.apelido?.value ?? '',
+      localNascimento: item.localNascimento?.value ?? '',
+      localNascimentoTitulo: item.localNascimentoTitulo?.value ?? '',
+      localMorte: item.localMorte?.value ?? '',
+      localMorteTitulo: item.localMorteTitulo?.value ?? '',
+      inicio: item.inicio?.value ?? '',
+      fim: item.fim?.value ?? '',
+      periodicidade: item.periodicidade?.value ?? '',
       repositorio: authStore.get.repositorio_conectado.uri,
       id: textoAposUltimoChar(item.obj.value, '#'),
     })) as ObjetoDimensional[];

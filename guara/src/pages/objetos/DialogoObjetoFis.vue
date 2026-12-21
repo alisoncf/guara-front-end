@@ -11,15 +11,23 @@ import {
   ObjetoFisico,
   somenteLeituraObjeto,
   tipos_fisicos,
+  uriTipoFisico,
   usuarioAdminLogado,
 } from './manter-objeto';
 import { organiza_arvore, encontrarClassePorLabel } from '../funcoes';
 import { ClasseComum, TreeNode } from '../tipos';
 import { useDadosObjetoFisico } from 'src/stores/objeto-fisico';
 import ComponenteVocabulario from './ComponenteVocabulario.vue';
-import { camposParaTipos } from './vocabularioFisico';
+import { valoresParaEnviar, validarValor } from './vocabularioSchema';
+import {
+  camposDosTipos,
+  carregarPerfis,
+  carregandoVocabulario,
+  erroVocabulario,
+  lerValoresVocabulario,
+} from 'src/services/api-vocabulario';
 
-import { Dialog } from 'quasar';
+import { Dialog, Notify } from 'quasar';
 
 const listaClasses = ref<ClasseComum[]>([]);
 const ClasseSelecionada = ref<ClasseComum>();
@@ -64,9 +72,15 @@ function irParaMidias(obj: ObjetoFisico) {
   mostrarPopUpMidias.value = true;
 }
 
+// Valores do vocabulário de um objeto já gravado só são enviados se foram
+// lidos: senão, campos vazios na tela apagariam o que está gravado.
+const valoresVocabularioLidos = ref(true);
+const carregandoValores = ref(false);
+
 watchEffect(() => {
   if (mostrarPopUpObjetoFis.value) {
     abaObjeto.value = 'basicos';
+    carregarPerfis();
     carregar();
   }
 });
@@ -107,17 +121,42 @@ function cancelar() {
     mostrarPopUpObjetoFis.value = false;
   }
 }
+// Cópia do objeto para enviar: só os valores do vocabulário que valem para
+// os tipos marcados. null se algum valor estiver em formato inválido.
+function objetoParaEnviar(): ObjetoFisico | null {
+  const campos = camposVocabulario.value;
+  const invalido = campos.find((c) =>
+    validarValor(c.tipoDado, objeto.value.vocabulario?.[c.uri] || '')
+  );
+  if (invalido) {
+    abaObjeto.value = 'outros';
+    Notify.create({
+      type: 'negative',
+      message: `Confira o campo "${invalido.rotulo}" em Outros dados.`,
+    });
+    return null;
+  }
+  const copia = { ...objeto.value };
+  if (valoresVocabularioLidos.value) {
+    copia.vocabulario = valoresParaEnviar(objeto.value.vocabulario, campos);
+  } else {
+    delete copia.vocabulario;
+  }
+  return copia;
+}
 function gravar() {
   if (somenteLeituraObjeto.value) {
     return;
   }
-  gravarObjetoFisico(objeto.value);
+  const dados = objetoParaEnviar();
+  if (dados) gravarObjetoFisico(dados);
 }
 function atualizarObj() {
   if (somenteLeituraObjeto.value) {
     return;
   }
-  atualizarObjetoFisico(objeto.value);
+  const dados = objetoParaEnviar();
+  if (dados) atualizarObjetoFisico(dados);
 }
 async function PesquisarClasses() {
   try {
@@ -128,8 +167,24 @@ async function PesquisarClasses() {
   } catch (error) {}
 }
 const camposVocabulario = computed(() =>
-  camposParaTipos(objeto.value.tipoFisicoAbreviado)
+  camposDosTipos(objeto.value.tipoFisicoAbreviado.map(uriTipoFisico))
 );
+async function carregarValoresVocabulario(id: string, repositorio: string) {
+  valoresVocabularioLidos.value = false;
+  carregandoValores.value = true;
+  try {
+    objeto.value.vocabulario = await lerValoresVocabulario(id, repositorio);
+    valoresVocabularioLidos.value = true;
+  } catch (erro) {
+    Notify.create({
+      type: 'warning',
+      message:
+        'Não foi possível ler os outros dados do objeto; eles não serão alterados ao gravar.',
+    });
+  } finally {
+    carregandoValores.value = false;
+  }
+}
 function carregar() {
   if (useObjetoStore.getObjeto.id) {
     objeto.value = { ...useObjetoStore.getObjeto };
@@ -138,9 +193,13 @@ function carregar() {
     objeto.value.tipoFisico = Array.isArray(objeto.value.tipoFisico)
       ? [...objeto.value.tipoFisico]
       : [];
-    // Objetos gravados antes desta feature (ou vindos do backend, que
-    // ainda não devolve essa chave) chegam sem "vocabulario".
-    objeto.value.vocabulario = { ...(objeto.value.vocabulario || {}) };
+    objeto.value.vocabulario = {};
+    carregarValoresVocabulario(
+      objeto.value.id,
+      objeto.value.repositorio || useObjetoStore.getObjeto.repositorio
+    );
+  } else {
+    valoresVocabularioLidos.value = true;
   }
 }
 onBeforeMount(() => {
@@ -248,6 +307,8 @@ onBeforeMount(() => {
                     :campos="camposVocabulario"
                     :tipos="objeto.tipoFisicoAbreviado"
                     :somente-leitura="somenteLeituraObjeto"
+                    :carregando="carregandoVocabulario || carregandoValores"
+                    :erro="erroVocabulario"
                   />
                 </q-tab-panel>
               </q-tab-panels>
