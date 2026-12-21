@@ -14,7 +14,8 @@ const dialogOpen = ref<boolean>(false);
 const editMode = ref<boolean>(false);
 const repoStore = useDadosRepositorio();
 const auth = useAuthStore();
-// Só administradores podem cadastrar curadores (o backend também barra).
+// Só administradores criam/alteram repositórios e cadastram curadores
+// (o backend também barra).
 const ehAdmin = computed(() => auth.get.permissao === 'admin');
 const listaRepositorios = ref<Repositorio[]>([]);
 const arquivo = ref(null);
@@ -110,7 +111,8 @@ async function saveRepo() {
     await search();
     closeDialog();
   } catch (error: any) {
-    showNotif(`Erro ao tentar gravar: ${error.message}`);
+    const mensagem = error.response?.data?.message || error.message;
+    showNotif(`Erro ao tentar gravar: ${mensagem}`);
   }
 }
 
@@ -232,6 +234,7 @@ onBeforeMount(() => {
           class="q-ml-md"
         />
         <q-btn
+          v-if="ehAdmin"
           @click="openCreateClassDialog"
           color="primary"
           label="Novo Repositório"
@@ -263,7 +266,7 @@ onBeforeMount(() => {
                 icon="edit"
                 @click="editRepo(props.row)"
                 title="alterar o repositório"
-                v-if="auth.user"
+                v-if="ehAdmin"
               />
             </q-td>
           </template>
