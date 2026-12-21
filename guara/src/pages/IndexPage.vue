@@ -3,7 +3,7 @@ import { useAuthStore } from 'src/stores/auth-store';
 import { useRouter } from 'vue-router';
 import { Auth, Repositorio } from './tipos';
 import { computed, onBeforeMount, ref } from 'vue';
-import { listarRepositorios } from 'src/services/api';
+import { listarRepositorios } from 'src/services/api-repo';
 import { Notify } from 'quasar';
 import { useDadosObjetoFisico } from 'src/stores/objeto-fisico';
 import {
@@ -53,7 +53,7 @@ const destaques = [
 const REPOSITORIO_PADRAO = 'festas_populares';
 
 async function listarRepo() {
-  listaRepositorios.value = await listarRepositorios('');
+  listaRepositorios.value = await listarRepositorios();
   if (listaRepositorios.value.length > 0) {
     const padrao =
       listaRepositorios.value.find((r) => r.nome === REPOSITORIO_PADRAO) ||

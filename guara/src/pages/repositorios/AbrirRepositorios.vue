@@ -4,7 +4,7 @@ import axios from 'axios';
 import { Coluna } from '../tipos';
 import { useQuasar } from 'quasar';
 
-import { listarRepositorios } from 'src/services/api';
+import { listarRepositorios } from 'src/services/api-repo';
 import { Repositorio } from '../tipos';
 import { useDadosRepositorio } from 'src/stores/repositorio-store';
 import apiConfig from 'src/apiConfig';
@@ -169,7 +169,7 @@ async function enviarAvatar(slug: string) {
 }
 async function search() {
   listaRepositorios.value = [];
-  listaRepositorios.value = await listarRepositorios('');
+  listaRepositorios.value = await listarRepositorios();
   console.log('lista repo', listaRepositorios.value);
 }
 

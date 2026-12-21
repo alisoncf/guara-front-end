@@ -13,7 +13,7 @@ import { useAuthStore } from 'src/stores/auth-store';
 // resto precisa de authStore.repositorio_conectado, então quem cair
 // direto ali (link externo, F5, digitou a URL) volta pra home, que é
 // quem escolhe/entra num repositório (inclusive o padrão automático).
-const ROTAS_SEM_REPOSITORIO = ['/login', '/logout', '/exemplo-grafo', '/repositorios-amigos'];
+const ROTAS_SEM_REPOSITORIO = ['/login', '/logout', '/repositorios-amigos'];
 function precisaDeRepositorio(caminho: string): boolean {
   if (caminho === '/' || caminho.startsWith('/inicio/')) return false;
   return !ROTAS_SEM_REPOSITORIO.includes(caminho);

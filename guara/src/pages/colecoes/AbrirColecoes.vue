@@ -325,9 +325,6 @@ function irParaGrafo(obj: ObjetoFisico) {
   useObjetoStore.setObjeto(obj);
   mostrarPopUpGrafoRelacoes.value = true;
 }
-function Upload(id: string) {
-  router.push('upload-midias/:' + id);
-}
 
 // Recarrega a lista automaticamente ao trocar de aba, sem precisar clicar em "Pesquisar"
 watch(aba, () => {
@@ -652,17 +649,6 @@ watch(aba, () => {
                         <q-avatar icon="account_tree" />
                       </q-item-section>
                       <q-item-section>Grafo</q-item-section>
-                    </q-item>
-                    <q-item
-                      v-if="1 > 1"
-                      clickable
-                      v-close-popup
-                      @click="Upload(props.row.id)"
-                    >
-                      <q-item-section avatar flat>
-                        <q-avatar icon="upload" />
-                      </q-item-section>
-                      <q-item-section>Upload</q-item-section>
                     </q-item>
                     <q-separator />
                     <q-item

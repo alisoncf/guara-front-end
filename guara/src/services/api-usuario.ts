@@ -1,14 +1,9 @@
 import { ref } from 'vue';
-import { useRouter } from 'vue-router';
 import { Notify } from 'quasar';
-import { useDadosRepositorio } from 'src/stores/repositorio-store';
 import apiConfig from 'src/apiConfig';
 import { useAuthStore } from 'src/stores/auth-store';
-import { Auth, Repositorio } from 'src/pages/tipos';
-import { buscarRepositorio } from './api-repo';
+import { Auth } from 'src/pages/tipos';
 
-const router = useRouter();
-const repoStore = useDadosRepositorio();
 
 const authStore = useAuthStore();
 export async function efetuarLogin(
@@ -59,9 +54,6 @@ export async function efetuarLogin(
     if (auth.value) {
       authStore.set(auth.value);
     }
-
-    //repo.value = await buscarRepositorio(auth.value.repositorio)
-    //await repoStore.set(repo);
   } else {
     Notify.create({
       type: 'negative',

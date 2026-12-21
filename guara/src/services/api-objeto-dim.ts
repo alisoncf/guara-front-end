@@ -1,7 +1,6 @@
 import {
   ObjetoDigital,
   ObjetoDimensional,
-  ObjetoFisico,
   Tripla,
 } from '../pages/objetos/manter-objeto';
 import { useAuthStore } from 'src/stores/auth-store';
@@ -10,14 +9,12 @@ import axios from 'axios';
 import apiConfig from '../apiConfig';
 
 
-import { Dialog, Notify } from 'quasar';
+import { Notify } from 'quasar';
 
 import { ref } from 'vue';
 import { dividirLista, textoAposUltimoChar } from 'src/pages/funcoes';
-import { useDadosRepositorio } from 'src/stores/repositorio-store';
 
 const authStore = useAuthStore();
-const repoStore = useDadosRepositorio();
 
 export const id_novo_objeto_dim_gravado = ref('' as string);
 export function gravarObjetoDim(objeto: ObjetoDimensional) {
@@ -293,110 +290,6 @@ export async function pesquisarObjetos(obj: ObjetoDigital) {
     return [];
   }
 }
-
-export function deletarObjetoFisico(objeto: ObjetoFisico) {
-  Dialog.create({
-    title: 'Confirmação',
-    message:
-      'Tem certeza que deseja excluir o objeto físico ' +
-      objeto.id +
-      ' ' +
-      objeto.titulo +
-      '?',
-    cancel: true,
-    persistent: true,
-  }).onOk(() => {
-    const id = textoAposUltimoChar(objeto.id, '#');
-    console.log('id-', id);
-    fetch(`${apiConfig.endpoints.fisico.delete}`, {
-      method: 'DELETE',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: 'Bearer ' + authStore.token,
-      },
-      body: JSON.stringify({ id: id, repository: repoStore.get.uri }),
-    })
-      .then(async (response) => {
-        if (!response.ok) {
-          const errorMessage = await response.text();
-          throw new Error(
-            `Erro ${response.status}: ${
-              errorMessage || 'Não foi possível excluir o objeto.'
-            }`
-          );
-        }
-        return response.json();
-      })
-      .then(() => {
-        Notify.create({
-          type: 'positive',
-          message: 'Objeto excluído com sucesso!',
-          timeout: 3000,
-        });
-      })
-      .catch((error) => {
-        console.error('Erro ao excluir objeto:', error);
-        Notify.create({
-          type: 'negative',
-          message: `Erro ao excluir objeto: ${error.message}`,
-          timeout: 5000,
-        });
-      });
-  });
-}
-
-export function atualizarObjetoFisico(objeto: ObjetoFisico) {
-  Dialog.create({
-    title: 'Confirmação',
-    message: 'Tem certeza que deseja atualizar este objeto?',
-    cancel: true,
-    persistent: true,
-  })
-    .onOk(() => {
-      objeto.id = textoAposUltimoChar(objeto.id, '#');
-      fetch(apiConfig.endpoints.fisico.update, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: 'Bearer ' + authStore.token,
-        },
-        body: JSON.stringify({ ...objeto, repository: repoStore.get.uri }),
-      })
-        .then(async (response) => {
-          if (!response.ok) {
-            const errorMessage = await response.text();
-            throw new Error(
-              `Erro ${response.status}: ${
-                errorMessage || 'Não foi possível atualizar o objeto.'
-              }`
-            );
-          }
-          return response.json();
-        })
-        .then(() => {
-          Notify.create({
-            type: 'positive',
-            message: 'Objeto atualizado com sucesso!',
-            timeout: 3000,
-          });
-        })
-        .catch((error) => {
-          console.error('Erro ao atualizar objeto:', error);
-          Notify.create({
-            type: 'negative',
-            message: `Erro ao atualizar objeto: ${error.message}`,
-            timeout: 5000,
-          });
-        });
-    })
-    .onCancel(() => {
-      Notify.create({
-        type: 'info',
-        message: 'Atualização cancelada.',
-      });
-    });
-}
-
 
 export async function buscarSugestoesSemanticas(objeto: { id: string; titulo: string; descricao: string }) {
   const lista = ref([] as any[]);

@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router';
 import { useDadosObjetoFisico } from '../../stores/objeto-fisico';
 import { ObjetoFisico, usuarioAdminLogado } from './manter-objeto';
 import apiConfig from 'src/apiConfig';
+import { textoAposUltimoChar } from '../funcoes';
 import { Dialog, Notify } from 'quasar';
 import { useAuthStore } from 'src/stores/auth-store';
 
@@ -82,7 +83,7 @@ function excluir(arquivo: string) {
     .onOk(() => {
       axios
         .post(
-          apiConfig.baseURL + apiConfig.endpoints.remove_file,
+          apiConfig.endpoints.midias.remove,
           {
             objetoId: objetoId.value,
             repositorio: objetoSelecionado.value.repositorio,
@@ -194,7 +195,11 @@ function buscarMidias() {
 
       midiasCombinadas.value.forEach((midia) => {
         midia.url =
-          apiConfig.endpoints.midias.getFile + midia.uri + '/' + midia.uri; // Define .url como .uri
+          apiConfig.endpoints.midias.getFile +
+          '/' +
+          objetoId.value +
+          '/' +
+          textoAposUltimoChar(midia.uri, '/');
       });
 
       midiasEncontradas.value = midiasCombinadas.value;

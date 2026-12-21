@@ -13,11 +13,9 @@ import { Dialog, Notify } from 'quasar';
 
 import { ref } from 'vue';
 import { dividirLista, textoAposUltimoChar } from 'src/pages/funcoes';
-import { useDadosRepositorio } from 'src/stores/repositorio-store';
 
 const authStore = useAuthStore();
 const router = useRouter();
-const repoStore = useDadosRepositorio();
 
 export function gravarObjetoFisico(objeto: ObjetoFisico) {
   fetch(apiConfig.endpoints.fisico.create, {
