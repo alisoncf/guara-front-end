@@ -17,7 +17,7 @@ const URL_PUBLICA = 'https://guara.ueg.br/sparql';
 
 const PREFIXOS = `PREFIX obj: <http://guara.ueg.br/ontologias/v1/objetos#>
 PREFIX dcterms: <http://purl.org/dc/terms/>
-PREFIX geo: <http://www.opengis.net/ont/geosparql#>
+PREFIX wgs84: <http://www.w3.org/2003/01/geo/wgs84_pos#>
 `;
 
 const exemplos = [
@@ -52,7 +52,7 @@ LIMIT 20`,
 SELECT ?nome ?lat ?lon
 WHERE {
   ?lugar a obj:Lugar ; dcterms:title ?nome ;
-         geo:lat ?lat ; geo:lon ?lon .
+         wgs84:lat ?lat ; wgs84:long ?lon .
 }
 LIMIT 20`,
   },
@@ -84,12 +84,13 @@ const VOCABULARIO = {
     'dcterms:title',
     'dcterms:description',
     'obj:colecao',
+    'obj:oque',
     'obj:quem',
     'obj:onde',
     'obj:quando',
     'obj:tipoFisico',
-    'geo:lat',
-    'geo:lon',
+    'wgs84:lat',
+    'wgs84:long',
   ],
 };
 
