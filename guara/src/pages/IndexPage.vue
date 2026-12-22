@@ -19,6 +19,7 @@ import ConsultaSparql from 'src/components/ConsultaSparql.vue';
 import BuscaAcervo from 'src/components/BuscaAcervo.vue';
 import { RegistroBusca } from 'src/services/api-busca';
 import { abrirRegistro } from 'src/services/abrir-registro';
+import { licencaDe } from 'src/services/licencas';
 
 const router = useRouter();
 const store = useAuthStore();
@@ -57,14 +58,15 @@ const destaques = [
 ];
 
 // Repositório usado quando ninguém escolheu nada ainda (nem prévia, nem
-// conectado) - em vez de começar tudo em branco.
+// conectado) - em vez de começar tudo em branco. Pelo identificador (fim
+// da URI), que não muda: o nome pode ser alterado pelo adm.
 const REPOSITORIO_PADRAO = 'festas_populares';
 
 async function listarRepo() {
   listaRepositorios.value = await listarRepositorios();
   if (listaRepositorios.value.length > 0) {
     const padrao =
-      listaRepositorios.value.find((r) => r.nome === REPOSITORIO_PADRAO) ||
+      listaRepositorios.value.find((r) => r.uri.endsWith('/' + REPOSITORIO_PADRAO)) ||
       listaRepositorios.value[0];
     repositorioPreview.value = padrao;
     // Só entra sozinho se ninguém já estava conectado a algo (sessão
@@ -346,6 +348,12 @@ onBeforeMount(() => {
             </div>
             <p class="text-body2 text-grey-8 repo-picker-detail-desc">
               {{ repositorioPreview.descricao }}
+            </p>
+            <p v-if="licencaDe(repositorioPreview.licenca)" class="text-caption text-grey-7">
+              <q-icon name="copyright" /> Conteúdo sob
+              <a :href="repositorioPreview.licenca" target="_blank" rel="noopener license">{{
+                licencaDe(repositorioPreview.licenca)?.sigla
+              }}</a>
             </p>
             <q-btn
               unelevated

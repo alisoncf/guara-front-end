@@ -50,8 +50,8 @@ const linksList: EssentialLinkProps[] = [
     link: '/organizacao-estrutura',
   },
   {
-    title: 'Repositórios amigos',
-    caption: 'Rede de repositórios conectados',
+    title: 'Repositórios',
+    caption: 'Acervos da rede (adm: criar e administrar)',
     icon: 'public',
     link: '/repositorios-amigos',
   },
@@ -160,6 +160,15 @@ function toggleLeftDrawer() {
 
         <q-space />
 
+        <a
+          href="https://www.gnu.org/licenses/agpl-3.0.html"
+          target="_blank"
+          rel="noopener license"
+          class="footer-licenca gt-xs"
+          title="O código do Guará é software livre (AGPL-3.0). O conteúdo de cada repositório segue a licença informada por ele."
+          >Código livre · AGPL-3.0</a
+        >
+
         <img
           src="../assets/cmg.gif"
           class="footer-logo-parceiro gt-xs"
@@ -218,6 +227,18 @@ function toggleLeftDrawer() {
   overflow: hidden;
   text-overflow: ellipsis;
 
+}
+.footer-licenca {
+  flex-shrink: 0;
+  margin-right: 12px;
+  font-size: 12px;
+  color: #ffffff;
+  opacity: 0.85;
+  text-decoration: none;
+}
+.footer-licenca:hover {
+  opacity: 1;
+  text-decoration: underline;
 }
 .footer-logo-parceiro {
   flex-shrink: 0;

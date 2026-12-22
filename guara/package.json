@@ -5,6 +5,7 @@
   "productName": "Guara",
   "author": "alison <alison.filgueiras@ueg.br>",
   "private": true,
+  "license": "AGPL-3.0-or-later",
   "scripts": {
     "lint": "eslint --ext .js,.ts,.vue ./",
     "format": "prettier --write \"**/*.{js,ts,vue,scss,html,md,json}\" --ignore-path .gitignore",

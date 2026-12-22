@@ -7,8 +7,15 @@
 import { computed, ref, watch } from 'vue';
 import { copyToClipboard, Notify } from 'quasar';
 import { Repositorio } from 'src/pages/tipos';
+import { licencaDe } from 'src/services/licencas';
 
 const props = defineProps<{ repositorio: Repositorio }>();
+// O endereço SPARQL usa o identificador (o fim da URI), não o nome: o
+// nome pode ser alterado pelo adm.
+const slugRepositorio = computed(
+  () => props.repositorio.uri.replace(/\/$/, '').split('/').pop() || props.repositorio.nome
+);
+const licenca = computed(() => licencaDe(props.repositorio.licenca));
 
 // URL pública (a que pesquisadores usam de fora). O navegador, porém,
 // consulta pelo caminho relativo "/sparql/..." da mesma origem - em
@@ -103,10 +110,10 @@ const consulta = ref(exemplos[0].query);
 const modificada = computed(() => consulta.value !== exemplo.value.query);
 
 const urlPublica = computed(
-  () => `${URL_PUBLICA}/${encodeURIComponent(props.repositorio.nome)}`
+  () => `${URL_PUBLICA}/${encodeURIComponent(slugRepositorio.value)}`
 );
 const urlLocal = computed(
-  () => `/sparql/${encodeURIComponent(props.repositorio.nome)}`
+  () => `/sparql/${encodeURIComponent(slugRepositorio.value)}`
 );
 
 // Consulta em uma linha só, pra caber num comando de terminal.
@@ -286,7 +293,7 @@ watch(exemploId, () => {
   limparResultado();
 });
 watch(
-  () => props.repositorio.nome,
+  () => props.repositorio.uri,
   () => {
     limparResultado();
     carregarNumeros();
@@ -306,6 +313,18 @@ watch(
       disponível num endpoint SPARQL público, sem login. Pesquisadores,
       outras instituições e ferramentas como Python, R, QGIS ou planilhas
       podem cruzar estes dados com Wikidata, IBGE e outras bases abertas.
+    </p>
+    <p class="text-body2 sparql-licenca">
+      <q-icon name="copyright" size="16px" class="q-mr-xs" />
+      <template v-if="licenca">
+        Conteúdo deste repositório sob
+        <a :href="licenca.uri" target="_blank" rel="noopener license">{{ licenca.sigla }}</a>:
+        {{ licenca.resumo.charAt(0).toLowerCase() + licenca.resumo.slice(1) }}
+      </template>
+      <template v-else>
+        Este repositório ainda não informou a licença do seu conteúdo: consulte a
+        instituição responsável antes de reutilizar.
+      </template>
     </p>
 
     <div v-if="totalTriplas !== null" class="sparql-numeros">
@@ -425,6 +444,10 @@ watch(
 .sparql-intro {
   max-width: 720px;
   line-height: 1.6;
+}
+.sparql-licenca {
+  max-width: 720px;
+  color: #555;
 }
 .sparql-numeros {
   display: flex;
