@@ -113,6 +113,43 @@ export function addRelacao(tripla: Tripla) {
     });
 }
 
+// Como addRelacao, mas espera a resposta e diz se deu certo. Só avisa em
+// caso de erro: quem chama mostra o resultado na tela (ex.: a etiqueta da
+// relação aparece).
+export async function ligarRelacao(tripla: Tripla): Promise<boolean> {
+  try {
+    const response = await fetch(apiConfig.endpoints.relacao.add, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer ' + authStore.token,
+      },
+      body: JSON.stringify({
+        ...tripla,
+        repository: authStore.get.repositorio_conectado.uri,
+      }),
+    });
+    if (!response.ok) {
+      const corpo = await response.text();
+      let mensagem = corpo;
+      try {
+        mensagem = JSON.parse(corpo).message || corpo;
+      } catch {
+        // corpo não é JSON: mostra como veio
+      }
+      throw new Error(mensagem || `Erro ${response.status}.`);
+    }
+    return true;
+  } catch (error: any) {
+    Notify.create({
+      type: 'negative',
+      message: `Não foi possível ligar: ${error.message}`,
+      timeout: 5000,
+    });
+    return false;
+  }
+}
+
 export async function removerRelacao(tripla: Tripla): Promise<boolean> {
   try {
     const response = await fetch(apiConfig.endpoints.relacao.remove, {
