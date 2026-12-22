@@ -6,7 +6,10 @@ const authStore = useAuthStore();
 
 export const mostrarPopUpObjetoDim = ref(false);
 export const mostrarPopUpObjetoFis = ref(false);
-export const mostrarPopUpMidias = ref(false);
+// Aba em que a próxima janela de objeto abre (o atalho "Mídias" das listas
+// abre direto na aba Mídias). A janela volta para 'basicos' ao usar.
+export type AbaObjeto = 'basicos' | 'outros' | 'midias';
+export const abaInicialObjeto = ref<AbaObjeto>('basicos');
 export const mostrarPopUpRelacoes = ref(false);
 export const mostrarPopUpAddRelacao = ref(false);
 export const mostrarPopUpGrafoRelacoes = ref(false);

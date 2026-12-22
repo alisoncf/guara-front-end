@@ -7,6 +7,8 @@ import {
   ObjetoDimensional,
   objetoDimensionalVazio,
   DimMapping,
+  abaInicialObjeto,
+  AbaObjeto,
   mostrarPopUpObjetoDim,
   mostrarPopUpRelacoes,
   somenteLeituraObjeto,
@@ -27,6 +29,7 @@ import { ClasseComum } from '../tipos';
 import ComponenteVocabulario from './ComponenteVocabulario.vue';
 import RelacoesCentrais from './RelacoesCentrais.vue';
 import SeletorColecoes from './SeletorColecoes.vue';
+import PainelMidias from './PainelMidias.vue';
 import {
   carregarListaColecoes,
   classesDasUris,
@@ -51,8 +54,12 @@ const useObjetoStore = useDadosObjetoFisico();
 const authStore = useAuthStore();
 const listaDim = ListaTipoDim();
 const tipoSelecionado = ref(DimMapping('pessoa') as Dimensao);
-const abaObjeto = ref<'basicos' | 'outros'>('basicos');
+const abaObjeto = ref<AbaObjeto>('basicos');
 const objeto = ref<ObjetoDimensional>(objetoDimensionalVazio());
+const repositorioDoObjeto = computed(
+  () =>
+    objeto.value.repositorio || authStore.get.repositorio_conectado?.uri || ''
+);
 
 // Objeto dimensional só tem um tipo por vez (diferente do físico, que
 // aceita vários).
@@ -307,7 +314,8 @@ watch(
   (aberto) => {
     if (!aberto) return;
     historico.value = [];
-    abaObjeto.value = 'basicos';
+    abaObjeto.value = abaInicialObjeto.value;
+    abaInicialObjeto.value = 'basicos';
     carregarPerfis();
     carregar();
   },
@@ -529,6 +537,11 @@ onBeforeMount(() => {
           >
             <q-tab name="basicos" label="Dados básicos" />
             <q-tab name="outros" label="Outros dados" />
+            <q-tab name="midias" label="Mídias" :disable="!objeto.id">
+              <q-tooltip v-if="!objeto.id">
+                Grave o objeto para adicionar mídias
+              </q-tooltip>
+            </q-tab>
           </q-tabs>
           <q-separator />
           <q-tab-panels v-model="abaObjeto" animated>
@@ -771,6 +784,14 @@ onBeforeMount(() => {
                 :somente-leitura="somenteLeituraObjeto"
                 :carregando="carregandoVocabulario || carregandoValores"
                 :erro="erroVocabulario"
+              />
+            </q-tab-panel>
+            <q-tab-panel name="midias">
+              <PainelMidias
+                v-if="objeto.id"
+                :objeto-id="objeto.id"
+                :repositorio="repositorioDoObjeto"
+                :somente-leitura="somenteLeituraObjeto"
               />
             </q-tab-panel>
           </q-tab-panels>
