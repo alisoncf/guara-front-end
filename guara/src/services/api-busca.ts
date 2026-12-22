@@ -42,6 +42,10 @@ export interface ResultadoBusca {
   resumo: string;
   respostas: RespostaDimensao[];
   registros: RegistroBusca[];
+  // Lugares e tempos dos registros encontrados, em qualquer busca: o
+  // mapa e a linha do tempo podem ser abertos mesmo sem a IA.
+  lugares: RespostaDimensao[];
+  tempos: RespostaDimensao[];
 }
 
 export class ErroBusca extends Error {}
