@@ -6,7 +6,7 @@ import {
   LabelValue,
   ListaTipoDim,
   mostrarPopUpGrafoRelacoes,
-  mostrarPopUpMidias,
+  abaInicialObjeto,
   mostrarPopUpObjetoDim,
   mostrarPopUpObjetoFis,
   mostrarPopUpRelacoes,
@@ -36,7 +36,6 @@ import {
 import { listarClasses } from 'src/services/api';
 import { ClasseComum } from '../tipos';
 import DialogoObjetoFis from '../objetos/DialogoObjetoFis.vue';
-import ComponenteMidia from '../objetos/ComponenteMidia.vue';
 import ComponenteRelacao from '../objetos/ComponenteRelacao.vue';
 import ComponenteAddRelacao from '../objetos/ComponenteAddRelacao.vue';
 import ComponenteGrafoRelacoes from '../objetos/ComponenteGrafoRelacoes.vue';
@@ -331,10 +330,10 @@ function deletarObjeto(obj: ObjetoFisico) {
   deletarObjetoFisico(obj);
   pesquisarFis();
 }
+// Abre a janela do objeto já na aba Mídias (editável para quem pode editar).
 function irParaMidias(obj: ObjetoFisico) {
-  useObjetoStore.setObjeto(obj);
-
-  mostrarPopUpMidias.value = true;
+  abaInicialObjeto.value = 'midias';
+  abrirObjeto(obj, !usuarioAdminLogado.value);
 }
 function irParaRelacoes(obj: ObjetoFisico) {
   useObjetoStore.setObjeto(obj);
@@ -1076,7 +1075,6 @@ function abrirDaVisao(registro: RegistroBusca) {
       <DialogoObjetoDim />
       <DialogoObjetoFis />
 
-      <ComponenteMidia />
       <ComponenteRelacao />
       <ComponenteAddRelacao />
       <ComponenteGrafoRelacoes />

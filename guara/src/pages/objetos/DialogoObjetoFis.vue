@@ -5,7 +5,8 @@ import {
   gravarObjetoFisico,
 } from 'src/services/objeto-fisico-api';
 import {
-  mostrarPopUpMidias,
+  abaInicialObjeto,
+  AbaObjeto,
   mostrarPopUpObjetoDim,
   mostrarPopUpObjetoFis,
   objetoDimensionalVazio,
@@ -17,6 +18,7 @@ import {
 } from './manter-objeto';
 import { ClasseComum } from '../tipos';
 import SeletorColecoes from './SeletorColecoes.vue';
+import PainelMidias from './PainelMidias.vue';
 import RelacoesCentrais from './RelacoesCentrais.vue';
 import { pesquisarObjetosDim } from 'src/services/api-objeto-dim';
 import { textoAposUltimoChar } from '../funcoes';
@@ -47,7 +49,7 @@ const tipoObjeto = ref('fisico' as string);
 // liga as novas e desliga as retiradas.
 const colecoesSelecionadas = ref<ClasseComum[]>([]);
 const colecoesOriginais = ref<string[]>([]);
-const abaObjeto = ref<'basicos' | 'outros'>('basicos');
+const abaObjeto = ref<AbaObjeto>('basicos');
 function objetoFisicoVazio(): ObjetoFisico {
   return {
     id: '',
@@ -82,11 +84,6 @@ function objetoFisicoVazio(): ObjetoFisico {
 }
 const objeto = ref<ObjetoFisico>(objetoFisicoVazio());
 
-function irParaMidias(obj: ObjetoFisico) {
-  useObjetoStore.setObjeto(obj);
-  mostrarPopUpMidias.value = true;
-}
-
 // Valores do vocabulário de um objeto já gravado só são enviados se foram
 // lidos: senão, campos vazios na tela apagariam o que está gravado.
 const valoresVocabularioLidos = ref(true);
@@ -99,13 +96,18 @@ watch(
   mostrarPopUpObjetoFis,
   (aberto) => {
     if (!aberto) return;
-    abaObjeto.value = 'basicos';
+    abaObjeto.value = abaInicialObjeto.value;
+    abaInicialObjeto.value = 'basicos';
     carregarPerfis();
     carregar();
   },
   { immediate: true }
 );
 
+const repositorioDoObjeto = computed(
+  () =>
+    objeto.value.repositorio || authStore.get.repositorio_conectado?.uri || ''
+);
 const objetoUri = computed(() =>
   objeto.value.id ? objeto.value.obj || '' : ''
 );
@@ -288,6 +290,11 @@ function carregar() {
               >
                 <q-tab name="basicos" label="Dados básicos" />
                 <q-tab name="outros" label="Outros dados" />
+                <q-tab name="midias" label="Mídias" :disable="!objeto.id">
+                  <q-tooltip v-if="!objeto.id">
+                    Grave o objeto para adicionar mídias
+                  </q-tooltip>
+                </q-tab>
               </q-tabs>
               <q-separator />
               <q-tab-panels v-model="abaObjeto" animated>
@@ -348,6 +355,14 @@ function carregar() {
                     :erro="erroVocabulario"
                   />
                 </q-tab-panel>
+                <q-tab-panel name="midias">
+                  <PainelMidias
+                    v-if="objeto.id"
+                    :objeto-id="objeto.id"
+                    :repositorio="repositorioDoObjeto"
+                    :somente-leitura="somenteLeituraObjeto"
+                  />
+                </q-tab-panel>
               </q-tab-panels>
             </q-form>
           </q-card-section>
@@ -381,12 +396,6 @@ function carregar() {
             v-if="
               objeto.id != '' && somenteLeituraObjeto && usuarioAdminLogado
             "
-          />
-          <q-btn
-            @click="irParaMidias(objeto)"
-            label="Abrir mídias"
-            color="blue-8"
-            v-if="objeto.id != ''"
           />
           <q-btn
             @click="mostrarPopUpObjetoFis = false"
