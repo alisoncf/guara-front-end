@@ -266,7 +266,9 @@ export const OQUE = {
   descricao: 'Relacionar o objeto a um evento',
   nome: 'oque',
   prefixo: '@prefix obj: <http://guara.ueg.br/ontologias/v1/evento#>',
-  uri: 'http://guara.ueg.br/ontologias/v1/objetos#evento',
+  // obj:oque, a relação central "o quê" da microontologia (antes o front
+  // gravava obj:evento, que o back-end e a busca não reconhecem).
+  uri: 'http://guara.ueg.br/ontologias/v1/objetos#oque',
 } as Relacao;
 
 export const FISICO = {

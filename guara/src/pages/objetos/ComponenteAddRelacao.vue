@@ -10,6 +10,7 @@ import {
   mostrarPopUpObjetoFis,
   ObjetoDigital,
   objetoDimensionalVazio,
+  DimMapping,
   ObjetoFisico,
   relacaoPreSelecionada,
   Relacao,
@@ -82,8 +83,17 @@ watch([mostrarPopUpObjetoDim, mostrarPopUpObjetoFis], ([dimAberto, fisAberto]) =
   }
 });
 
+// Tipo de relação -> dimensão do objeto a criar.
+const DIMENSAO_POR_RELACAO: Record<string, string> = {
+  quem: 'pessoa',
+  onde: 'lugar',
+  quando: 'tempo',
+  oque: 'evento',
+};
 function irParaNovoObjetoDim() {
   const objVazio = objetoDimensionalVazio();
+  const dimensao = DIMENSAO_POR_RELACAO[relacaoSelecionada.value?.nome];
+  if (dimensao) objVazio.tipo = DimMapping(dimensao);
   objetoStore.setObjetoDim(objVazio);
   objetoStore.setObjeto(objVazio);
   somenteLeituraObjeto.value = false;

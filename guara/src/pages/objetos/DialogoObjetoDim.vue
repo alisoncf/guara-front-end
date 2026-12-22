@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, onBeforeMount, watchEffect } from 'vue';
+import { computed, ref, onBeforeMount, watch } from 'vue';
 
 import {
   ListaTipoDim,
   Dimensao,
-  dimensaoFiltroInicialRelacoes,
   ObjetoDimensional,
   objetoDimensionalVazio,
   DimMapping,
@@ -32,6 +31,8 @@ import {
 } from 'src/services/api';
 import { ClasseComum } from '../tipos';
 import ComponenteVocabulario from './ComponenteVocabulario.vue';
+import RelacoesCentrais from './RelacoesCentrais.vue';
+import { useAuthStore } from 'src/stores/auth-store';
 import {
   DICA_DATA,
   valoresParaEnviar,
@@ -46,6 +47,7 @@ import {
 } from 'src/services/api-vocabulario';
 import { Notify } from 'quasar';
 const useObjetoStore = useDadosObjetoFisico();
+const authStore = useAuthStore();
 const listaDim = ListaTipoDim();
 const tipoSelecionado = ref(DimMapping('pessoa') as Dimensao);
 const abaObjeto = ref<'basicos' | 'outros'>('basicos');
@@ -82,6 +84,82 @@ async function carregarValoresVocabulario(id: string, repositorio: string) {
   } finally {
     carregandoValores.value = false;
   }
+}
+
+// URI completa do objeto (vazia enquanto não foi salvo): as relações
+// centrais só podem ser ligadas depois de salvar.
+const objetoUri = computed(() => {
+  if (!objeto.value.id) return '';
+  return objeto.value.obj || `${authStore.get.repositorio_conectado?.uri}#${objeto.value.id}`;
+});
+
+// ---- Aviso de objeto repetido -----------------------------------------
+// Ao criar, compara o título com os objetos da mesma dimensão (carregados
+// uma vez por dimensão). Parecido = um título contém o outro, ou a maioria
+// das palavras é igual.
+const existentesDaDimensao = ref<ObjetoDimensional[]>([]);
+const dimensaoCarregada = ref('');
+async function carregarExistentes() {
+  const tipo = tipoSelecionado.value?.tipo || '';
+  if (!tipo || dimensaoCarregada.value === tipo) return;
+  dimensaoCarregada.value = tipo;
+  const busca = objetoDimensionalVazio();
+  busca.tipo = tipoSelecionado.value;
+  existentesDaDimensao.value = await pesquisarObjetosDim(busca);
+}
+const PALAVRAS_VAZIAS = new Set(['a', 'o', 'as', 'os', 'de', 'da', 'do', 'das', 'dos', 'e', 'em', 'na', 'no', 'go']);
+function palavras(texto: string): string[] {
+  return (texto || '')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((p) => p && !PALAVRAS_VAZIAS.has(p));
+}
+const parecidos = computed(() => {
+  if (objeto.value.id || somenteLeituraObjeto.value) return [];
+  const alvo = palavras(objeto.value.titulo);
+  if (alvo.join(' ').length < 4) return [];
+  const textoAlvo = alvo.join(' ');
+  return existentesDaDimensao.value
+    .filter((o) => {
+      const outro = palavras(o.titulo);
+      const textoOutro = outro.join(' ');
+      if (!textoOutro) return false;
+      if (textoOutro.includes(textoAlvo) || textoAlvo.includes(textoOutro)) return true;
+      const comuns = alvo.filter((p) => outro.includes(p)).length;
+      return comuns / Math.max(alvo.length, outro.length) >= 0.6;
+    })
+    .slice(0, 3);
+});
+
+// Painel de relações centrais: recarrega quando "Todas as relações"
+// (o diálogo completo) é fechado, para mostrar o que foi mudado lá.
+const painelRelacoes = ref<InstanceType<typeof RelacoesCentrais> | null>(null);
+watch(mostrarPopUpRelacoes, (aberto) => {
+  if (!aberto && mostrarPopUpObjetoDim.value) painelRelacoes.value?.carregar();
+});
+
+// ---- Navegar pelas relações (abrir o objeto ligado) ---------------------
+const historico = ref<ObjetoDimensional[]>([]);
+async function abrirLigado(uri: string) {
+  const busca = objetoDimensionalVazio();
+  busca.descricao = textoAposUltimoChar(uri, '#');
+  const achado = (await pesquisarObjetosDim(busca)).find((o) => o.obj === uri);
+  if (!achado) {
+    Notify.create({ type: 'warning', message: 'Não encontrei esse objeto no repositório.' });
+    return;
+  }
+  historico.value.push({ ...objeto.value, tipo: tipoSelecionado.value });
+  abrirObjeto(achado);
+}
+function voltarNoHistorico() {
+  const anterior = historico.value.pop();
+  if (anterior) abrirObjeto(anterior);
+}
+function abrirObjeto(alvo: ObjetoDimensional) {
+  useObjetoStore.setObjetoDim(alvo);
+  useObjetoStore.setObjeto(alvo);
+  abaObjeto.value = 'basicos';
+  carregar();
 }
 
 // ---- Dados básicos por dimensão -------------------------------------
@@ -267,21 +345,27 @@ async function carregarColecaoAtual(objUri: string) {
   }
 }
 
-watchEffect(() => {
-  if (mostrarPopUpObjetoDim.value) {
+// watch (não watchEffect): só a ABERTURA do diálogo recarrega. Com
+// watchEffect, gravar (que atualiza o store) recarregava tudo de novo.
+watch(
+  mostrarPopUpObjetoDim,
+  (aberto) => {
+    if (!aberto) return;
+    historico.value = [];
     abaObjeto.value = 'basicos';
     carregarPerfis();
     carregar();
     if (listaColecoes.value.length === 0) {
       carregarColecoes();
     }
-  }
-});
+  },
+  { immediate: true }
+);
 function carregar() {
   const idNoStore = useObjetoStore.getObjetoDim.id || '';
   colecoesSelecionadas.value = [];
   colecoesOriginaisUris.value = [];
-  if (objeto.value.id === idNoStore) {
+  if (idNoStore && objeto.value.id === idNoStore) {
     return;
   }
   if (idNoStore) {
@@ -297,23 +381,27 @@ function carregar() {
     );
     carregarColecaoAtual(objeto.value.obj);
   } else {
+    // Objeto novo: o tipo vem do contexto (filtro da lista, tipo de
+    // relação), se quem abriu informou; senão, Pessoa.
+    const tipoInicial = useObjetoStore.getObjetoDim.tipo?.tipo || '';
     objeto.value = objetoDimensionalVazio();
-    tipoSelecionado.value = DimMapping('pessoa');
+    tipoSelecionado.value = DimMapping(tipoInicial || 'pessoa');
     valoresVocabularioLidos.value = true;
     opcoesLugar.value = [];
+    carregarExistentes();
   }
 }
 
 function liberarEdicao() {
   somenteLeituraObjeto.value = false;
 }
-async function gravar() {
+async function gravar(): Promise<boolean> {
   if (somenteLeituraObjeto.value) {
-    return;
+    return false;
   }
   const dados = objetoParaEnviar();
   if (!dados) {
-    return;
+    return false;
   }
   objeto.value.tipo = tipoSelecionado.value;
   const eraNovo = objeto.value.id == '';
@@ -323,12 +411,14 @@ async function gravar() {
   } catch (error) {
     // gravarObjetoDim já mostrou o Notify de erro — só interrompe aqui
     // para não seguir como se a gravação tivesse dado certo
-    return;
+    return false;
   }
 
   if (eraNovo) {
     objeto.value.id = id_novo_objeto_dim_gravado.value;
+    objeto.value.obj = `${authStore.get.repositorio_conectado?.uri}#${objeto.value.id}`;
     useObjetoStore.setObjetoDim(objeto.value);
+    existentesDaDimensao.value.push({ ...objeto.value });
   }
 
   const novasUris = colecoesSelecionadas.value
@@ -360,6 +450,22 @@ async function gravar() {
     addRelacao(triplaColecao(uri));
   }
   colecoesOriginaisUris.value = novasUris;
+  return true;
+}
+
+// Para digitar vários em sequência: salva e abre um novo do mesmo tipo,
+// com as mesmas coleções.
+async function gravarECadastrarOutro() {
+  if (!(await gravar())) return;
+  const colecoes = [...colecoesSelecionadas.value];
+  objeto.value = { ...objetoDimensionalVazio(), tipo: tipoSelecionado.value };
+  useObjetoStore.setObjetoDim(objeto.value);
+  colecoesOriginaisUris.value = [];
+  colecoesSelecionadas.value = colecoes;
+  valoresVocabularioLidos.value = true;
+  opcoesLugar.value = [];
+  historico.value = [];
+  abaObjeto.value = 'basicos';
 }
 function irParaMapa() {
   const coordenadas = objeto.value.coordenadas; // Ex: "-16.6809,-49.2534"
@@ -443,31 +549,11 @@ function novo() {
   valoresVocabularioLidos.value = true;
   opcoesLugar.value = [];
 }
-function iconeDimensao(tipo: string): string {
-  switch (tipo.toLowerCase()) {
-    case 'pessoa':
-      return 'person';
-    case 'lugar':
-      return 'place';
-    case 'evento':
-      return 'event';
-    case 'tempo':
-      return 'schedule';
-    default:
-      return 'category';
-  }
-}
-function irParaRelacaoDimensao(dim: Dimensao) {
-  dimensaoFiltroInicialRelacoes.value = dim;
-  useObjetoStore.setObjeto(objeto.value);
-  mostrarPopUpRelacoes.value = true;
-}
-// O lugar maior é a relação central "onde" entre dois lugares: é editado
-// em Relações, filtrado por Lugar.
-function irParaLugarMaior() {
-  const lugar = listaDim.find((d) => d.tipo.toLowerCase() === 'lugar');
-  if (lugar) irParaRelacaoDimensao(lugar);
-}
+// Trocou o tipo de um objeto novo: o aviso de repetido compara com a
+// nova dimensão.
+watch(tipoSelecionado, () => {
+  if (!objeto.value.id) carregarExistentes();
+});
 onBeforeMount(() => {
   console.log('montando');
 });
@@ -477,6 +563,16 @@ onBeforeMount(() => {
   <q-dialog v-model="mostrarPopUpObjetoDim" class="q-pa-md scroll" persistent>
     <q-card class="dialogo-objeto-dim">
       <q-toolbar>
+        <q-btn
+          v-if="historico.length"
+          icon="arrow_back"
+          flat
+          round
+          dense
+          @click="voltarNoHistorico"
+        >
+          <q-tooltip>Voltar para {{ historico[historico.length - 1].titulo }}</q-tooltip>
+        </q-btn>
         <q-toolbar-title v-if="!objeto.id || objeto.id == ''"
           >Criar {{ tipoSelecionado.tipo }}
         </q-toolbar-title>
@@ -558,6 +654,28 @@ onBeforeMount(() => {
                   </template>
                 </q-btn>
               </q-input>
+              <q-banner
+                v-if="parecidos.length"
+                dense
+                rounded
+                class="bg-orange-1 text-orange-10 q-mb-sm"
+              >
+                <template #avatar><q-icon name="warning_amber" color="orange-8" /></template>
+                Já existe{{ parecidos.length > 1 ? 'm' : '' }} no acervo:
+                <span v-for="(p, i) in parecidos" :key="p.obj">
+                  <a href="#" class="text-weight-bold" @click.prevent="abrirLigado(p.obj)">{{ p.titulo }}</a
+                  >{{ i < parecidos.length - 1 ? ', ' : '' }}
+                </span>
+                . Abra para completar, em vez de cadastrar de novo.
+              </q-banner>
+              <q-input
+                v-model="objeto.resumo"
+                label="Resumo"
+                outlined
+                title="uma versão resumida para o usuário ter uma visão geral"
+                autogrow
+                :readonly="somenteLeituraObjeto"
+              />
               <q-input
                 v-model="objeto.descricao"
                 label="Descrição"
@@ -565,14 +683,6 @@ onBeforeMount(() => {
                 outlined
                 title="Uma descrição pormenorizada do evento com local,
           marcos históricos, fatos e figuras importantes etc"
-                :readonly="somenteLeituraObjeto"
-              />
-              <q-input
-                v-model="objeto.resumo"
-                label="Resumo"
-                outlined
-                title="uma versão resumida para o usuário ter uma visão geral"
-                autogrow
                 :readonly="somenteLeituraObjeto"
               />
               <q-input
@@ -592,30 +702,6 @@ onBeforeMount(() => {
                     flat
                     size="smaller"
                   />
-                </template>
-              </q-input>
-              <q-input
-                v-if="dimensaoAtual == 'lugar'"
-                :model-value="objeto.lugarMaior || ''"
-                label="Fica em (lugar maior)"
-                :hint="
-                  objeto.id
-                    ? 'Relação “onde” com outro lugar. Para mudar, use Relações de Lugar.'
-                    : 'Salve o lugar para ligá-lo ao lugar maior em Relações de Lugar.'
-                "
-                outlined
-                readonly
-              >
-                <template v-slot:append>
-                  <q-btn
-                    icon="place"
-                    flat
-                    size="smaller"
-                    :disable="!objeto.id"
-                    @click="irParaLugarMaior"
-                  >
-                    <q-tooltip>Relações de Lugar</q-tooltip>
-                  </q-btn>
                 </template>
               </q-input>
 
@@ -783,6 +869,14 @@ onBeforeMount(() => {
                   {{ rotuloColecao(colecao) }}
                 </q-chip>
               </div>
+
+              <RelacoesCentrais
+                ref="painelRelacoes"
+                :objeto-uri="objetoUri"
+                :somente-leitura="somenteLeituraObjeto"
+                :dimensao-objeto="tipoSelecionado.tipo"
+                @abrir="abrirLigado"
+              />
             </q-tab-panel>
             <q-tab-panel name="outros">
               <ComponenteVocabulario
@@ -797,40 +891,27 @@ onBeforeMount(() => {
           </q-tab-panels>
         </q-card-section>
 
-        <div class="dialogo-objeto-dim-lateral">
-          <q-btn
-            v-for="dim in listaDim"
-            :key="dim.tipo"
-            round
-            flat
-            color="grey-8"
-            :icon="iconeDimensao(dim.tipo)"
-            :disable="!objeto.id || objeto.id == ''"
-            @click="irParaRelacaoDimensao(dim)"
-          >
-            <q-tooltip>
-              {{
-                !objeto.id || objeto.id == ''
-                  ? 'Salve o objeto para ver relações'
-                  : 'Relações de ' + dim.tipo
-              }}
-            </q-tooltip>
-          </q-btn>
-        </div>
       </div>
 
       <q-card-actions class="botoes-fixos">
         <q-btn-group flat push>
           <q-btn
             @click="gravar"
-            label="Salvar Objeto"
+            label="Salvar"
             color="primary"
+            v-if="!somenteLeituraObjeto"
+          />
+          <q-btn
+            @click="gravarECadastrarOutro"
+            :label="'Salvar e cadastrar outro ' + (tipoSelecionado.tipo || '').toLowerCase()"
+            color="primary"
+            outline
             v-if="!somenteLeituraObjeto"
           />
 
           <q-btn
             @click="irParaRelacoes"
-            label="Relações"
+            label="Todas as relações"
             color="purple-3"
             v-if="objeto.id && objeto.id != '' && !somenteLeituraObjeto"
           />
@@ -885,18 +966,6 @@ onBeforeMount(() => {
   flex: 1 1 auto;
   min-width: 0;
   overflow-y: auto;
-}
-.dialogo-objeto-dim-lateral {
-  flex: 0 0 auto;
-  width: 64px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-  padding: 12px 8px;
-  border-left: 1px solid #e0e0e0;
-  background: #fafafa;
 }
 .botoes-fixos {
   flex: 0 0 auto;

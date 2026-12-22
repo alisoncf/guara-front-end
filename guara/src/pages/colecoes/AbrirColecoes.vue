@@ -285,6 +285,10 @@ function irParaNovo() {
 }
 function irParaNovoDim() {
   const objVazio = objetoDimensionalVazio();
+  // Com uma só dimensão marcada no filtro, o novo objeto já nasce dela.
+  if (dimensoesSelecionadas.value.length === 1) {
+    objVazio.tipo = { ...dimensoesSelecionadas.value[0] };
+  }
   useObjetoStore.setObjetoDim(objVazio);
   useObjetoStore.setObjeto(objVazio);
   somenteLeituraObjeto.value = false;
