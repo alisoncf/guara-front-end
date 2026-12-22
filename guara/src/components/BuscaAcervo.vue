@@ -6,9 +6,9 @@
 // inicial é a que a busca indicou (`exibir`); os botões trocam de visão
 // sempre que os registros encontrados tiverem lugares ou tempos, com ou
 // sem IA.
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
-import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
+import { computed, ref, watch } from 'vue';
+import MapaLugares from 'src/components/MapaLugares.vue';
+import LinhaDoTempo from 'src/components/LinhaDoTempo.vue';
 import { Repositorio } from 'src/pages/tipos';
 import {
   buscarNoAcervo,
@@ -17,7 +17,6 @@ import {
   ErroBusca,
   FormularioBusca,
   RegistroBusca,
-  RespostaDimensao,
   ResultadoBusca,
 } from 'src/services/api-busca';
 
@@ -30,8 +29,6 @@ const texto = ref('');
 const carregando = ref(false);
 const erro = ref('');
 const resultado = ref<ResultadoBusca | null>(null);
-const mapaRef = ref<HTMLDivElement | null>(null);
-let mapa: L.Map | null = null;
 
 type Visao = 'mapa' | 'linha_do_tempo' | 'cartoes';
 const visao = ref<Visao>('cartoes');
@@ -78,19 +75,11 @@ const registrosPorUri = computed(() => {
   return mapaRegistros;
 });
 
-function registrosDe(resposta: RespostaDimensao): RegistroBusca[] {
-  return resposta.registros
-    .map((uri) => registrosPorUri.value.get(uri))
-    .filter((r): r is RegistroBusca => !!r);
-}
 
 const lugares = computed(() => resultado.value?.lugares ?? []);
 const tempos = computed(() => resultado.value?.tempos ?? []);
 const comCoordenadas = computed(() =>
   lugares.value.filter((r) => r.lat !== null && r.lon !== null)
-);
-const semCoordenadas = computed(() =>
-  lugares.value.filter((r) => r.lat === null || r.lon === null)
 );
 
 // Visões possíveis para o resultado atual. Só aparecem os botões se houver
@@ -107,37 +96,6 @@ const visoes = computed(() => {
   return opcoes;
 });
 
-// Ordem da linha do tempo: pela data de início do tempo (obj:dataInicio,
-// AAAA, AAAA-MM ou AAAA-MM-DD), quando houver; senão pelo título: um ano
-// ("1987") ou um mês ("Setembro"). Os que não têm nada disso vão para o fim.
-const MESES = [
-  'janeiro', 'fevereiro', 'marco', 'abril', 'maio', 'junho',
-  'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro',
-];
-function semAcento(texto: string): string {
-  return texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-}
-function chaveDoTempo(resposta: RespostaDimensao): [number, number] {
-  const data = resposta.inicio?.match(/^(-?\d{1,4})(?:-(\d{2}))?/);
-  if (data) return [0, Number(data[1]) * 100 + Number(data[2] ?? 0)];
-  const ano = resposta.titulo.match(/\b(\d{3,4})\b/);
-  if (ano) return [0, Number(ano[1]) * 100];
-  const palavras = semAcento(resposta.titulo).split(/[^a-z]+/);
-  const mes = MESES.findIndex((m) => palavras.includes(m));
-  if (mes >= 0) return [1, mes];
-  return [2, 0];
-}
-const linhaDoTempo = computed(() =>
-  [...tempos.value].sort((a, b) => {
-    const [grupoA, valorA] = chaveDoTempo(a);
-    const [grupoB, valorB] = chaveDoTempo(b);
-    return (
-      grupoA - grupoB ||
-      valorA - valorB ||
-      a.titulo.localeCompare(b.titulo, 'pt-BR')
-    );
-  })
-);
 
 async function executar(
   entrada: { pergunta: string } | { formulario: FormularioBusca }
@@ -181,74 +139,6 @@ function abrir(registro: RegistroBusca) {
   emit('abrir-registro', registro);
 }
 
-// ---- mapa (Leaflet, OpenStreetMap)
-
-function escaparHtml(valor: string): string {
-  return valor
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
-function destruirMapa() {
-  mapa?.remove();
-  mapa = null;
-}
-
-function desenharMapa() {
-  destruirMapa();
-  if (!mapaRef.value || comCoordenadas.value.length === 0) return;
-
-  mapa = L.map(mapaRef.value, { scrollWheelZoom: false });
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 18,
-    attribution:
-      '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
-  }).addTo(mapa);
-
-  const pontos: L.LatLngExpression[] = [];
-  comCoordenadas.value.forEach((resposta) => {
-    const ponto: L.LatLngExpression = [resposta.lat as number, resposta.lon as number];
-    pontos.push(ponto);
-
-    const registros = registrosDe(resposta);
-    const conteudo = document.createElement('div');
-    conteudo.innerHTML =
-      `<strong>${escaparHtml(resposta.titulo)}</strong>` +
-      (registros.length ? '<ul class="busca-popup-lista"></ul>' : '');
-    const lista = conteudo.querySelector('ul');
-    registros.forEach((registro) => {
-      const item = document.createElement('li');
-      const link = document.createElement('a');
-      link.href = '#';
-      link.textContent = registro.titulo;
-      link.addEventListener('click', (evento) => {
-        evento.preventDefault();
-        abrir(registro);
-      });
-      item.appendChild(link);
-      lista?.appendChild(item);
-    });
-
-    L.circleMarker(ponto, {
-      radius: 9,
-      color: '#16255a',
-      weight: 2,
-      fillColor: '#f4941e',
-      fillOpacity: 0.9,
-    })
-      .bindPopup(conteudo)
-      .bindTooltip(resposta.titulo)
-      .addTo(mapa as L.Map);
-  });
-
-  if (pontos.length === 1) {
-    mapa.setView(pontos[0], 11);
-  } else {
-    mapa.fitBounds(L.latLngBounds(pontos), { padding: [30, 30], maxZoom: 12 });
-  }
-}
 
 // Resultado novo: abre na visão indicada pela busca, se ela existir.
 watch(
@@ -259,18 +149,6 @@ watch(
   }
 );
 
-watch(
-  [() => resultado.value, visao],
-  async () => {
-    if (resultado.value && visao.value === 'mapa') {
-      await nextTick();
-      desenharMapa();
-    } else {
-      destruirMapa();
-    }
-  },
-  { flush: 'post' }
-);
 
 // Trocou de repositório: o resultado anterior não vale mais.
 watch(
@@ -281,7 +159,6 @@ watch(
   }
 );
 
-onBeforeUnmount(destruirMapa);
 </script>
 
 <template>
@@ -379,40 +256,18 @@ onBeforeUnmount(destruirMapa);
         class="q-mb-md"
       />
 
-      <!-- Mapa -->
-      <template v-if="visao === 'mapa'">
-        <div ref="mapaRef" class="busca-mapa"></div>
-        <div v-if="semCoordenadas.length" class="text-caption text-grey-7 q-mt-xs">
-          Sem coordenadas cadastradas:
-          {{ semCoordenadas.map((r) => r.titulo).join(', ') }}.
-        </div>
-      </template>
-
-      <!-- Linha do tempo -->
-      <q-timeline
+      <MapaLugares
+        v-if="visao === 'mapa'"
+        :lugares="lugares"
+        :registros="registrosPorUri"
+        @abrir="abrir"
+      />
+      <LinhaDoTempo
         v-else-if="visao === 'linha_do_tempo'"
-        color="primary"
-        layout="dense"
-        class="busca-linha"
-      >
-        <q-timeline-entry
-          v-for="resposta in linhaDoTempo"
-          :key="resposta.uri"
-          :title="resposta.titulo"
-          icon="schedule"
-        >
-          <div class="busca-links">
-            <a
-              v-for="registro in registrosDe(resposta)"
-              :key="registro.uri"
-              href="#"
-              @click.prevent="abrir(registro)"
-            >
-              {{ registro.titulo }}
-            </a>
-          </div>
-        </q-timeline-entry>
-      </q-timeline>
+        :tempos="tempos"
+        :registros="registrosPorUri"
+        @abrir="abrir"
+      />
 
       <!-- Registros (cartões; nos outros modos, abaixo do mapa ou da linha) -->
       <div
@@ -460,21 +315,6 @@ onBeforeUnmount(destruirMapa);
   flex-wrap: wrap;
   align-items: center;
 }
-.busca-mapa {
-  height: 380px;
-  border-radius: 12px;
-  overflow: hidden;
-  border: 1px solid #e3e5ee;
-  z-index: 0;
-}
-.busca-linha {
-  max-width: 640px;
-}
-.busca-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 14px;
-}
 .busca-cartoes {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
@@ -482,9 +322,5 @@ onBeforeUnmount(destruirMapa);
 }
 .busca-cartao:hover {
   border-color: var(--q-primary);
-}
-:deep(.busca-popup-lista) {
-  margin: 6px 0 0;
-  padding-left: 18px;
 }
 </style>

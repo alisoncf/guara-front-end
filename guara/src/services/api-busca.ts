@@ -78,3 +78,24 @@ export async function buscarNoAcervo(
     throw new ErroBusca('Não foi possível buscar agora.');
   }
 }
+
+// Lugares e tempos de qualquer lista de objetos (POST /busca/visoes), para
+// o mapa e a linha do tempo de Explorar coleções. Não usa IA.
+export const MAX_URIS_VISOES = 2000;
+export async function buscarVisoes(
+  repositorioUri: string,
+  uris: string[]
+): Promise<{ lugares: RespostaDimensao[]; tempos: RespostaDimensao[] }> {
+  try {
+    const response = await axios.post(`${apiConfig.endpoints.busca}visoes`, {
+      repository: repositorioUri,
+      uris: uris.slice(0, MAX_URIS_VISOES),
+    });
+    return response.data;
+  } catch (error) {
+    if (axios.isAxiosError(error) && error.response?.status === 429) {
+      throw new ErroBusca('Muitas consultas em pouco tempo. Espere um minuto e tente de novo.');
+    }
+    throw new ErroBusca('Não foi possível carregar o mapa e a linha do tempo agora.');
+  }
+}

@@ -40,6 +40,19 @@ import ComponenteMidia from '../objetos/ComponenteMidia.vue';
 import ComponenteRelacao from '../objetos/ComponenteRelacao.vue';
 import ComponenteAddRelacao from '../objetos/ComponenteAddRelacao.vue';
 import ComponenteGrafoRelacoes from '../objetos/ComponenteGrafoRelacoes.vue';
+import BuscaAcervo from 'src/components/BuscaAcervo.vue';
+import MapaLugares from 'src/components/MapaLugares.vue';
+import LinhaDoTempo from 'src/components/LinhaDoTempo.vue';
+import {
+  buscarVisoes,
+  ErroBusca,
+  MAX_URIS_VISOES,
+  RegistroBusca,
+  RespostaDimensao,
+  TipoRegistroBusca,
+} from 'src/services/api-busca';
+import { abrirRegistro } from 'src/services/abrir-registro';
+import { useAuthStore } from 'src/stores/auth-store';
 
 const router = useRouter();
 const route = useRoute();
@@ -61,8 +74,9 @@ const tiposFisicosSelecionados = ref<string[]>(
   tipos_fisicos.map((tipo) => tipo.value)
 );
 
+const authStore = useAuthStore();
 const aba = ref<string>('fisicos');
-const visualizacao = ref<'tabela' | 'cards'>('cards');
+const visualizacao = ref<'tabela' | 'cards' | 'mapa' | 'linha'>('cards');
 
 // Cor e ícone dos cards por tipo (paleta categórica fixa, mesma do grafo de
 // relações) - identidade visual leve pra reconhecer o tipo de relance.
@@ -333,8 +347,74 @@ function irParaGrafo(obj: ObjetoFisico) {
 
 // Recarrega a lista automaticamente ao trocar de aba, sem precisar clicar em "Pesquisar"
 watch(aba, () => {
-  buscar();
+  if (aba.value !== 'perguntar') buscar();
 });
+
+// ---- Perguntar ao acervo (a mesma busca da tela inicial) ------------------
+const repositorioConectado = computed(() =>
+  authStore.get.repositorio_conectado?.uri ? authStore.get.repositorio_conectado : null
+);
+function abrirRegistroDaBusca(registro: RegistroBusca) {
+  if (repositorioConectado.value) abrirRegistro(registro, repositorioConectado.value.uri);
+}
+
+// ---- Mapa e linha do tempo da lista filtrada (POST /busca/visoes) ---------
+const listaAtual = computed<ObjetoFisico[]>(() =>
+  aba.value === 'fisicos'
+    ? listaObj.value
+    : (listaObjDim.value as unknown as ObjetoFisico[])
+);
+const registrosDaLista = computed(() => {
+  const mapa = new Map<string, RegistroBusca>();
+  listaAtual.value.forEach((o) => {
+    const tipo = (
+      aba.value === 'fisicos'
+        ? 'registro'
+        : textoAposUltimoChar((o as unknown as { dimensao?: string }).dimensao || '', '#').toLowerCase()
+    ) as TipoRegistroBusca;
+    if (o.obj) mapa.set(o.obj, { uri: o.obj, titulo: o.titulo, tipo });
+  });
+  return mapa;
+});
+const lugares = ref<RespostaDimensao[]>([]);
+const tempos = ref<RespostaDimensao[]>([]);
+const carregandoVisoes = ref(false);
+const erroVisoes = ref('');
+let pedidoVisoes = 0;
+
+async function carregarVisoes() {
+  if (aba.value === 'perguntar') return;
+  if (visualizacao.value !== 'mapa' && visualizacao.value !== 'linha') return;
+  const repo = authStore.get.repositorio_conectado?.uri;
+  const uris = [...registrosDaLista.value.keys()];
+  const pedido = ++pedidoVisoes;
+  erroVisoes.value = '';
+  lugares.value = [];
+  tempos.value = [];
+  if (!repo || !uris.length) {
+    carregandoVisoes.value = false;
+    return;
+  }
+  carregandoVisoes.value = true;
+  try {
+    const visoes = await buscarVisoes(repo, uris);
+    if (pedido !== pedidoVisoes) return; // chegou depois de outro pedido
+    lugares.value = visoes.lugares;
+    tempos.value = visoes.tempos;
+  } catch (e) {
+    if (pedido === pedidoVisoes) {
+      erroVisoes.value = e instanceof ErroBusca ? e.message : String(e);
+    }
+  } finally {
+    if (pedido === pedidoVisoes) carregandoVisoes.value = false;
+  }
+}
+watch([visualizacao, aba, registrosDaLista], carregarVisoes);
+
+function abrirDaVisao(registro: RegistroBusca) {
+  const objeto = listaAtual.value.find((o) => o.obj === registro.uri);
+  if (objeto) irParaVisualizar(objeto);
+}
 </script>
 
 <template>
@@ -348,9 +428,16 @@ watch(aba, () => {
     >
       <q-tab name="fisicos" label="Físicos" />
       <q-tab name="dimensionais" label="Dimensionais" />
+      <q-tab name="perguntar" icon="travel_explore" label="Perguntar ao acervo" />
     </q-tabs>
     <q-card>
-      <q-card-section>
+      <q-card-section v-if="aba == 'perguntar'">
+        <BuscaAcervo
+          :repositorio="repositorioConectado"
+          @abrir-registro="abrirRegistroDaBusca"
+        />
+      </q-card-section>
+      <q-card-section v-else>
         <div class="row q-col-gutter-sm q-mb-md">
           <div class="col-xs-6 col-md-6 col-lg-6">
             <q-input
@@ -400,6 +487,8 @@ watch(aba, () => {
             :options="[
               { value: 'tabela', icon: 'table_rows', label: 'Tabela' },
               { value: 'cards', icon: 'grid_view', label: 'Cards' },
+              { value: 'mapa', icon: 'map', label: 'Mapa' },
+              { value: 'linha', icon: 'timeline', label: 'Linha do tempo' },
             ]"
           />
         </div>
@@ -930,8 +1019,41 @@ watch(aba, () => {
             </div>
           </div>
         </div>
+
+        <!-- Mapa e linha do tempo da lista filtrada -->
+        <div v-if="visualizacao == 'mapa' || visualizacao == 'linha'">
+          <div v-if="listaAtual.length === 0" class="text-body2 text-grey-7 q-pa-md">
+            Nenhum objeto na lista. Pesquise ou mude os filtros.
+          </div>
+          <template v-else>
+            <div class="text-caption text-grey-7 q-mb-sm">
+              {{ listaAtual.length }} objeto{{ listaAtual.length > 1 ? 's' : '' }} na lista
+              <span v-if="listaAtual.length > MAX_URIS_VISOES">
+                (só os {{ MAX_URIS_VISOES }} primeiros entram no mapa e na linha do tempo)
+              </span>
+              <q-spinner v-if="carregandoVisoes" color="teal" size="16px" class="q-ml-sm" />
+            </div>
+            <q-banner v-if="erroVisoes" dense rounded class="bg-red-1 text-negative q-mb-sm">
+              {{ erroVisoes }}
+            </q-banner>
+            <template v-else-if="!carregandoVisoes">
+              <MapaLugares
+                v-if="visualizacao == 'mapa'"
+                :lugares="lugares"
+                :registros="registrosDaLista"
+                @abrir="abrirDaVisao"
+              />
+              <LinhaDoTempo
+                v-else
+                :tempos="tempos"
+                :registros="registrosDaLista"
+                @abrir="abrirDaVisao"
+              />
+            </template>
+          </template>
+        </div>
       </q-card-section>
-      <q-card-section>
+      <q-card-section v-if="aba != 'perguntar'">
         <q-btn-group flat push>
           <q-btn
             v-if="aba == 'fisicos' && usuarioAdminLogado"
