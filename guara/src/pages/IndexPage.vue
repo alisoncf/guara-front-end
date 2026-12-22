@@ -7,10 +7,7 @@ import { listarRepositorios } from 'src/services/api-repo';
 import { Notify } from 'quasar';
 import { useDadosObjetoFisico } from 'src/stores/objeto-fisico';
 import {
-  DimMapping,
-  mostrarPopUpObjetoDim,
   mostrarPopUpObjetoFis,
-  ObjetoDimensional,
   ObjetoFisico,
   somenteLeituraObjeto,
 } from './objetos/manter-objeto';
@@ -18,8 +15,7 @@ import GrafoRedeObjetos from 'src/components/GrafoRedeObjetos.vue';
 import ConsultaSparql from 'src/components/ConsultaSparql.vue';
 import BuscaAcervo from 'src/components/BuscaAcervo.vue';
 import { RegistroBusca } from 'src/services/api-busca';
-import { pesquisarObjetosFisicos } from 'src/services/objeto-fisico-api';
-import { pesquisarObjetosDim } from 'src/services/api-objeto-dim';
+import { abrirRegistro } from 'src/services/abrir-registro';
 
 const router = useRouter();
 const store = useAuthStore();
@@ -112,46 +108,12 @@ function abrirObjetoDoGrafo(payload: {
   }
   router.push('/abrir-colecoes');
 }
-// A busca devolve só URI, título e tipo de cada registro: procura o objeto
-// completo pelo título e abre o diálogo dele só para leitura, como o grafo.
+// Abre o registro da busca nos diálogos de Explorar coleções.
 async function abrirRegistroDaBusca(registro: RegistroBusca) {
   const repo = repositorioAtual.value;
   if (!repo) return;
   entrarNoRepositorio(repo);
-
-  if (registro.tipo === 'registro') {
-    const lista = await pesquisarObjetosFisicos(
-      { descricao: registro.titulo } as ObjetoFisico,
-      repo.uri
-    );
-    const objeto = lista.find((o) => o.obj === registro.uri);
-    if (objeto) {
-      useObjetoStore.setObjeto(objeto);
-      somenteLeituraObjeto.value = true;
-      mostrarPopUpObjetoFis.value = true;
-      router.push('/abrir-colecoes');
-      return;
-    }
-  } else {
-    const lista = await pesquisarObjetosDim({
-      descricao: registro.titulo,
-      tipo: DimMapping(registro.tipo),
-    } as ObjetoDimensional);
-    const objeto = lista.find((o) => o.obj === registro.uri);
-    if (objeto) {
-      useObjetoStore.setObjetoDim(objeto);
-      useObjetoStore.setObjeto(objeto as unknown as ObjetoFisico);
-      somenteLeituraObjeto.value = true;
-      mostrarPopUpObjetoDim.value = true;
-      router.push('/abrir-colecoes');
-      return;
-    }
-  }
-  Notify.create({
-    type: 'warning',
-    message: `Não consegui abrir "${registro.titulo}".`,
-    position: 'top',
-  });
+  if (await abrirRegistro(registro, repo.uri)) router.push('/abrir-colecoes');
 }
 onBeforeMount(() => {
   listarRepo();
