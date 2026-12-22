@@ -9,29 +9,30 @@ import {
   DimMapping,
   mostrarPopUpObjetoDim,
   mostrarPopUpRelacoes,
-  PERTENCE_COLECAO,
   somenteLeituraObjeto,
-  Tripla,
   usuarioAdminLogado,
 } from './manter-objeto';
 import {
-  addRelacao,
   gravarObjetoDim,
   id_novo_objeto_dim_gravado,
   pesquisarObjetosDim,
-  pesquisarRelacoes,
-  removerRelacao,
 } from 'src/services/api-objeto-dim';
 import { useDadosObjetoFisico } from 'src/stores/objeto-fisico';
 import { FuncaoComCallback, textoAposUltimoChar } from '../funcoes';
 import {
-  listarClasses,
   PesquisarSugestaoCidade,
   PesquisarSugestaoEvento,
 } from 'src/services/api';
 import { ClasseComum } from '../tipos';
 import ComponenteVocabulario from './ComponenteVocabulario.vue';
 import RelacoesCentrais from './RelacoesCentrais.vue';
+import SeletorColecoes from './SeletorColecoes.vue';
+import {
+  carregarListaColecoes,
+  classesDasUris,
+  colecoesDoObjeto,
+  sincronizarColecoes,
+} from './colecoes-objeto';
 import { useAuthStore } from 'src/stores/auth-store';
 import {
   DICA_DATA,
@@ -286,63 +287,17 @@ function objetoParaEnviar(): ObjetoDimensional | null {
   return dados;
 }
 
-// Coleção (classe da estrutura do acervo) à qual o objeto vai ser
-// relacionado ao salvar - evita ter que abrir "Adicionar Relação" à parte.
-// colecoesOriginaisUris guarda a(s) relação(ões) :colecao que o objeto já
-// tinha ao abrir o diálogo, pra poder REMOVER na hora de salvar em vez de
-// só empilhar mais uma (senão, editando várias vezes, o objeto acumula
-// várias relações :colecao e fica confuso qual vale).
-const listaColecoes = ref<ClasseComum[]>([]);
-const colecoesFiltradas = ref<ClasseComum[]>([]);
+// Coleções do objeto (ver colecoes-objeto.ts): as escolhidas na tela e as
+// que ele tinha ao abrir, para ligar as novas e desligar as retiradas.
 const colecoesSelecionadas = ref<ClasseComum[]>([]);
 const colecoesOriginaisUris = ref<string[]>([]);
-
-function rotuloColecao(colecao: ClasseComum): string {
-  return colecao?.label || colecao?.nome_curto || '';
-}
-async function carregarColecoes() {
-  listaColecoes.value = await listarClasses('', true);
-  colecoesFiltradas.value = listaColecoes.value;
-}
-function removerColecaoSelecionada(colecao: ClasseComum) {
-  colecoesSelecionadas.value = colecoesSelecionadas.value.filter(
-    (c) => c.uri !== colecao.uri
-  );
-}
-function filtrarColecoes(valor: string, atualizar: FuncaoComCallback) {
-  atualizar(() => {
-    if (valor === '') {
-      colecoesFiltradas.value = listaColecoes.value;
-      return;
-    }
-    const busca = valor.toLocaleLowerCase();
-    colecoesFiltradas.value = listaColecoes.value.filter((colecao) =>
-      rotuloColecao(colecao).toLocaleLowerCase().includes(busca)
-    );
-  });
-}
 async function carregarColecaoAtual(objUri: string) {
   colecoesOriginaisUris.value = [];
   colecoesSelecionadas.value = [];
-  if (!objUri) {
-    return;
-  }
-  const relacoes = await pesquisarRelacoes(objUri);
-  const relacoesColecao = relacoes.filter(
-    (r: any) => r.propriedade_abreviada === PERTENCE_COLECAO.nome
-  );
-  colecoesOriginaisUris.value = relacoesColecao
-    .map((r: any) => r.valor?.value)
-    .filter((uri: string | undefined): uri is string => !!uri);
-
-  if (colecoesOriginaisUris.value.length > 0) {
-    if (listaColecoes.value.length === 0) {
-      await carregarColecoes();
-    }
-    colecoesSelecionadas.value = colecoesOriginaisUris.value
-      .map((uri) => listaColecoes.value.find((c) => c.uri === uri))
-      .filter((c): c is ClasseComum => !!c);
-  }
+  if (!objUri) return;
+  await carregarListaColecoes(authStore.get.repositorio_conectado?.uri || '');
+  colecoesOriginaisUris.value = await colecoesDoObjeto(objUri);
+  colecoesSelecionadas.value = classesDasUris(colecoesOriginaisUris.value);
 }
 
 // watch (não watchEffect): só a ABERTURA do diálogo recarrega. Com
@@ -355,9 +310,6 @@ watch(
     abaObjeto.value = 'basicos';
     carregarPerfis();
     carregar();
-    if (listaColecoes.value.length === 0) {
-      carregarColecoes();
-    }
   },
   { immediate: true }
 );
@@ -424,32 +376,9 @@ async function gravar(): Promise<boolean> {
   const novasUris = colecoesSelecionadas.value
     .map((c) => c.uri)
     .filter((uri): uri is string => !!uri);
-  const urisParaRemover = colecoesOriginaisUris.value.filter(
-    (uri) => !novasUris.includes(uri)
-  );
-  const urisParaAdicionar = novasUris.filter(
-    (uri) => !colecoesOriginaisUris.value.includes(uri)
-  );
-
-  function triplaColecao(uri: string): Tripla {
-    return {
-      prefixo: '',
-      id: objeto.value.id,
-      propriedade: PERTENCE_COLECAO.uri,
-      valor: uri,
-      complemento: '',
-      tipo_recurso: 'uri',
-      titulo: '',
-      propriedade_abreviada: PERTENCE_COLECAO.nome,
-    };
+  if (await sincronizarColecoes(objeto.value.id, colecoesOriginaisUris.value, novasUris)) {
+    colecoesOriginaisUris.value = novasUris;
   }
-  for (const uri of urisParaRemover) {
-    await removerRelacao(triplaColecao(uri));
-  }
-  for (const uri of urisParaAdicionar) {
-    addRelacao(triplaColecao(uri));
-  }
-  colecoesOriginaisUris.value = novasUris;
   return true;
 }
 
@@ -820,55 +749,11 @@ onBeforeMount(() => {
                 outlined
                 :disable="somenteLeituraObjeto"
               />
-              <q-select
+              <SeletorColecoes
                 v-model="colecoesSelecionadas"
-                :options="colecoesFiltradas"
-                :option-label="rotuloColecao"
-                label="Coleções (opcional)"
-                hint="Ao salvar, relaciona o objeto a essas coleções automaticamente"
-                outlined
-                multiple
-                use-input
-                input-debounce="300"
-                hide-selected
-                clearable
-                :disable="somenteLeituraObjeto"
-                @filter="filtrarColecoes"
-              >
-                <template v-slot:option="scope">
-                  <q-item v-bind="scope.itemProps">
-                    <q-item-section>
-                      <q-item-label>{{
-                        scope.opt.label || scope.opt.nome_curto
-                      }}</q-item-label>
-                      <q-item-label
-                        caption
-                        v-if="scope.opt.mae_curta && scope.opt.mae_curta != '-'"
-                      >
-                        Classe mãe: {{ scope.opt.mae_curta }}
-                      </q-item-label>
-                    </q-item-section>
-                  </q-item>
-                </template>
-              </q-select>
-
-              <div
-                v-if="colecoesSelecionadas.length > 0"
-                class="colecoes-selecionadas-chips"
-              >
-                <q-chip
-                  v-for="colecao in colecoesSelecionadas"
-                  :key="colecao.uri"
-                  removable
-                  :disable="somenteLeituraObjeto"
-                  color="primary"
-                  text-color="white"
-                  icon="folder_special"
-                  @remove="removerColecaoSelecionada(colecao)"
-                >
-                  {{ rotuloColecao(colecao) }}
-                </q-chip>
-              </div>
+                :somente-leitura="somenteLeituraObjeto"
+                dica="Ao salvar, o objeto entra nessas coleções."
+              />
 
               <RelacoesCentrais
                 ref="painelRelacoes"
@@ -941,13 +826,6 @@ onBeforeMount(() => {
 </template>
 
 <style scoped>
-.colecoes-selecionadas-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: -8px;
-  margin-bottom: 8px;
-}
 .dialogo-objeto-dim {
   width: 90vw;
   max-width: 90vw;

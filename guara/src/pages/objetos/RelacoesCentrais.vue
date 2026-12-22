@@ -155,30 +155,102 @@ async function filtrar(linha: Linha, valor: string, atualizar: FuncaoComCallback
   });
 }
 
+// Cria um objeto da dimensão da linha; devolve a URI, ou '' se falhou.
+async function criarObjeto(linha: Linha, titulo: string, resumo = ''): Promise<string> {
+  const novo = {
+    ...objetoDimensionalVazio(),
+    titulo,
+    resumo,
+    tipo: DimMapping(linha.dimensao),
+  };
+  const resposta = await gravarObjetoDim(novo).catch(() => null);
+  if (!resposta?.id) return '';
+  return `${authStore.get.repositorio_conectado.uri}#${resposta.id}`;
+}
+async function ligar(linha: Linha, uri: string): Promise<boolean> {
+  const ok = await ligarRelacao({
+    prefixo: '',
+    id: props.objetoUri,
+    propriedade: linha.relacao.uri,
+    valor: uri,
+    complemento: '',
+    tipo_recurso: 'uri',
+    titulo: '',
+    propriedade_abreviada: linha.chave,
+  });
+  if (ok) await carregar();
+  return ok;
+}
+
 async function escolher(linha: Linha, opcao: Opcao | null) {
   if (!opcao || !props.objetoUri) return;
   ocupado.value[linha.chave] = true;
   try {
-    let uri = opcao.value;
-    if (opcao.criar) {
-      const novo = { ...objetoDimensionalVazio(), titulo: opcao.criar, tipo: DimMapping(linha.dimensao) };
-      const resposta = await gravarObjetoDim(novo).catch(() => null);
-      if (!resposta?.id) return;
-      uri = `${authStore.get.repositorio_conectado.uri}#${resposta.id}`;
-    }
-    const ok = await ligarRelacao({
-      prefixo: '',
-      id: props.objetoUri,
-      propriedade: linha.relacao.uri,
-      valor: uri,
-      complemento: '',
-      tipo_recurso: 'uri',
-      titulo: '',
-      propriedade_abreviada: linha.chave,
-    });
-    if (ok) await carregar();
+    const uri = opcao.criar ? await criarObjeto(linha, opcao.criar) : opcao.value;
+    if (uri) await ligar(linha, uri);
   } finally {
     ocupado.value[linha.chave] = false;
+  }
+}
+
+// ---- "+": novo objeto da dimensão, com título e resumo, já ligado
+
+const novo = ref({
+  aberto: false,
+  linha: LINHAS[0],
+  titulo: '',
+  resumo: '',
+  salvando: false,
+});
+// Objetos da dimensão com título parecido, para não criar repetido.
+const parecidos = ref<{ uri: string; titulo: string }[]>([]);
+let buscaParecidos = 0;
+
+function abrirNovo(linha: Linha) {
+  novo.value = { aberto: true, linha, titulo: '', resumo: '', salvando: false };
+  parecidos.value = [];
+}
+async function procurarParecidos() {
+  const texto = novo.value.titulo.trim();
+  const pedido = ++buscaParecidos;
+  if (texto.length < 3) {
+    parecidos.value = [];
+    return;
+  }
+  const busca = objetoDimensionalVazio();
+  busca.descricao = texto;
+  busca.tipo = DimMapping(novo.value.linha.dimensao);
+  const ja = new Set(ligacoes(novo.value.linha).map((l) => l.uri));
+  const achados = await pesquisarObjetosDim(busca);
+  if (pedido !== buscaParecidos) return;
+  const alvo = semAcento(texto);
+  parecidos.value = achados
+    .filter((o) => o.obj !== props.objetoUri && !ja.has(o.obj))
+    .filter((o) => semAcento(o.titulo).includes(alvo) || alvo.includes(semAcento(o.titulo)))
+    .slice(0, 5)
+    .map((o) => ({ uri: o.obj, titulo: o.titulo }));
+}
+async function ligarParecido(uri: string) {
+  novo.value.salvando = true;
+  try {
+    if (await ligar(novo.value.linha, uri)) novo.value.aberto = false;
+  } finally {
+    novo.value.salvando = false;
+  }
+}
+async function criarELigar(abrirDepois: boolean) {
+  const titulo = novo.value.titulo.trim();
+  if (!titulo) return;
+  novo.value.salvando = true;
+  try {
+    const uri = await criarObjeto(novo.value.linha, titulo, novo.value.resumo.trim());
+    if (!uri) return;
+    if (await ligar(novo.value.linha, uri)) {
+      novo.value.aberto = false;
+      if (abrirDepois) emit('abrir', uri);
+    }
+  } finally {
+    novo.value.salvando = false;
   }
 }
 
@@ -274,6 +346,21 @@ defineExpose({ carregar });
               </q-item>
             </template>
           </q-select>
+          <q-btn
+            v-if="!somenteLeitura"
+            round
+            dense
+            unelevated
+            size="sm"
+            icon="add"
+            text-color="white"
+            :style="{ backgroundColor: linha.cor }"
+            class="q-ml-xs"
+            :disable="ocupado[linha.chave]"
+            @click="abrirNovo(linha)"
+          >
+            <q-tooltip>Novo {{ linha.dimensao.toLowerCase() }}</q-tooltip>
+          </q-btn>
         </div>
       </div>
 
@@ -293,6 +380,89 @@ defineExpose({ carregar });
         </q-chip>
       </div>
     </template>
+
+    <!-- Novo objeto da dimensão, já ligado -->
+    <q-dialog v-model="novo.aberto">
+      <q-card style="width: 480px; max-width: 92vw">
+        <q-card-section class="row items-center q-pb-none">
+          <q-icon
+            :name="novo.linha.icone"
+            size="22px"
+            class="q-mr-sm"
+            :style="{ color: novo.linha.cor }"
+          />
+          <div class="text-subtitle1 text-weight-bold">
+            Novo {{ novo.linha.dimensao.toLowerCase() }}
+            <span class="text-grey-7 text-weight-regular">
+              em {{ rotuloLinha(novo.linha) }}
+            </span>
+          </div>
+        </q-card-section>
+        <q-card-section class="q-gutter-y-sm">
+          <q-input
+            v-model="novo.titulo"
+            label="Título"
+            autofocus
+            outlined
+            dense
+            debounce="300"
+            @update:model-value="procurarParecidos"
+            @keyup.enter="criarELigar(false)"
+          />
+          <q-banner
+            v-if="parecidos.length"
+            dense
+            rounded
+            class="bg-orange-1 text-orange-10"
+          >
+            Já existe no acervo — ligar em vez de criar?
+            <div class="q-mt-xs">
+              <q-chip
+                v-for="p in parecidos"
+                :key="p.uri"
+                dense
+                clickable
+                icon="link"
+                :disable="novo.salvando"
+                @click="ligarParecido(p.uri)"
+              >
+                {{ p.titulo }}
+              </q-chip>
+            </div>
+          </q-banner>
+          <q-input
+            v-model="novo.resumo"
+            label="Resumo (opcional)"
+            outlined
+            dense
+            autogrow
+          />
+          <div class="text-caption text-grey-7">
+            O resto (descrição, datas, coordenadas…) pode ser completado depois,
+            abrindo o {{ novo.linha.dimensao.toLowerCase() }}.
+          </div>
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat label="Cancelar" v-close-popup :disable="novo.salvando" />
+          <q-btn
+            outline
+            color="primary"
+            label="Criar, ligar e abrir"
+            :disable="!novo.titulo.trim()"
+            :loading="novo.salvando"
+            @click="criarELigar(true)"
+          />
+          <q-btn
+            unelevated
+            color="primary"
+            label="Criar e ligar"
+            :disable="!novo.titulo.trim()"
+            :loading="novo.salvando"
+            @click="criarELigar(false)"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
   </div>
 </template>
 

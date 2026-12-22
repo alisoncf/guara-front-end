@@ -32,6 +32,7 @@ export interface Repositorio {
   descricao: string;
   responsavel: string;
   imagem: string;
+  licenca?: string; // URI da licença do conteúdo (dcterms:license)
 }
 
 export interface Auth {
@@ -102,7 +103,11 @@ export interface RepoQuery {
     type: string;
     value: string;
   };
-  imagem?: {
+  avatar?: {
+    type: string;
+    value: string;
+  };
+  licenca?: {
     type: string;
     value: string;
   };

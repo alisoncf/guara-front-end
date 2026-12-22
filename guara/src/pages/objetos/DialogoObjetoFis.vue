@@ -1,21 +1,32 @@
 <script setup lang="ts">
-import { computed, ref, onBeforeMount, watchEffect } from 'vue';
+import { computed, ref, watch } from 'vue';
 import {
   atualizarObjetoFisico,
   gravarObjetoFisico,
 } from 'src/services/objeto-fisico-api';
-import { listarClasses } from 'src/services/api';
 import {
   mostrarPopUpMidias,
+  mostrarPopUpObjetoDim,
   mostrarPopUpObjetoFis,
+  objetoDimensionalVazio,
   ObjetoFisico,
   somenteLeituraObjeto,
   tipos_fisicos,
   uriTipoFisico,
   usuarioAdminLogado,
 } from './manter-objeto';
-import { organiza_arvore, encontrarClassePorLabel } from '../funcoes';
-import { ClasseComum, TreeNode } from '../tipos';
+import { ClasseComum } from '../tipos';
+import SeletorColecoes from './SeletorColecoes.vue';
+import RelacoesCentrais from './RelacoesCentrais.vue';
+import { pesquisarObjetosDim } from 'src/services/api-objeto-dim';
+import { textoAposUltimoChar } from '../funcoes';
+import {
+  carregarListaColecoes,
+  classesDasUris,
+  colecoesDoObjeto,
+  sincronizarColecoes,
+} from './colecoes-objeto';
+import { useAuthStore } from 'src/stores/auth-store';
 import { useDadosObjetoFisico } from 'src/stores/objeto-fisico';
 import ComponenteVocabulario from './ComponenteVocabulario.vue';
 import { valoresParaEnviar, validarValor } from './vocabularioSchema';
@@ -29,43 +40,47 @@ import {
 
 import { Dialog, Notify } from 'quasar';
 
-const listaClasses = ref<ClasseComum[]>([]);
-const ClasseSelecionada = ref<ClasseComum>();
-const arvoreClasses = ref<TreeNode[]>([]);
-const keyword = ref<string>('');
-const uri = ref<string>('');
 const useObjetoStore = useDadosObjetoFisico();
+const authStore = useAuthStore();
 const tipoObjeto = ref('fisico' as string);
-const selectedNode = ref<string>('');
+// Coleções escolhidas na tela e as que o objeto tinha ao abrir: ao gravar,
+// liga as novas e desliga as retiradas.
+const colecoesSelecionadas = ref<ClasseComum[]>([]);
+const colecoesOriginais = ref<string[]>([]);
 const abaObjeto = ref<'basicos' | 'outros'>('basicos');
-const objeto = ref<ObjetoFisico>({
-  id: '',
-  obj: '',
-  resumo: '',
-  titulo: '',
-  descricao: '',
-  tipoFisico: [],
-  altura: 0,
-  dataCriacao: '',
-  dataModificacao: '',
-  largura: 0,
-  material: '',
-  profundidade: 0,
-  peso: 0,
-  assunto: '',
-  temRelacao: [],
-  colecao: '',
-  associatedMedia: [],
-  tipoFisicoAbreviado: [],
-  repositorio: '',
-  dimensao: '',
-  coordenadas: '',
-  fim: '',
-  inicio: '',
-  lat: '',
-  lon: '',colecaoLista: [],colecaoListaAbreviada: [],
-  vocabulario: {},
-});
+function objetoFisicoVazio(): ObjetoFisico {
+  return {
+    id: '',
+    obj: '',
+    resumo: '',
+    titulo: '',
+    descricao: '',
+    tipoFisico: [],
+    altura: 0,
+    dataCriacao: '',
+    dataModificacao: '',
+    largura: 0,
+    material: '',
+    profundidade: 0,
+    peso: 0,
+    assunto: '',
+    temRelacao: [],
+    colecao: '',
+    associatedMedia: [],
+    tipoFisicoAbreviado: [],
+    repositorio: '',
+    dimensao: '',
+    coordenadas: '',
+    fim: '',
+    inicio: '',
+    lat: '',
+    lon: '',
+    colecaoLista: [],
+    colecaoListaAbreviada: [],
+    vocabulario: {},
+  };
+}
+const objeto = ref<ObjetoFisico>(objetoFisicoVazio());
 
 function irParaMidias(obj: ObjetoFisico) {
   useObjetoStore.setObjeto(obj);
@@ -77,26 +92,38 @@ function irParaMidias(obj: ObjetoFisico) {
 const valoresVocabularioLidos = ref(true);
 const carregandoValores = ref(false);
 
-watchEffect(() => {
-  if (mostrarPopUpObjetoFis.value) {
+// watch (não watchEffect): só a ABERTURA do diálogo recarrega. Com
+// watchEffect, qualquer mudança no store (por exemplo, abrir por cima um
+// objeto dimensional ligado) recarregava este formulário com outro objeto.
+watch(
+  mostrarPopUpObjetoFis,
+  (aberto) => {
+    if (!aberto) return;
     abaObjeto.value = 'basicos';
     carregarPerfis();
     carregar();
-  }
-});
-function liberarEdicao() {
-  somenteLeituraObjeto.value = false;
-}
-function onNodeSelect() {
-  if (somenteLeituraObjeto.value) {
+  },
+  { immediate: true }
+);
+
+const objetoUri = computed(() =>
+  objeto.value.id ? objeto.value.obj || '' : ''
+);
+// Clicar numa etiqueta do painel abre o objeto dimensional por cima; ao
+// fechá-lo, volta-se a este.
+async function abrirLigado(uri: string) {
+  const busca = objetoDimensionalVazio();
+  busca.descricao = textoAposUltimoChar(uri, '#');
+  const achado = (await pesquisarObjetosDim(busca)).find((o) => o.obj === uri);
+  if (!achado) {
+    Notify.create({ type: 'warning', message: 'Não encontrei esse objeto no repositório.' });
     return;
   }
-  ClasseSelecionada.value = encontrarClassePorLabel(
-    selectedNode.value,
-    listaClasses.value
-  );
-  uri.value = ClasseSelecionada.value.uri;
-  objeto.value.colecao = ClasseSelecionada.value.uri;
+  useObjetoStore.setObjetoDim(achado);
+  mostrarPopUpObjetoDim.value = true;
+}
+function liberarEdicao() {
+  somenteLeituraObjeto.value = false;
 }
 function cancelar() {
   if (
@@ -144,27 +171,50 @@ function objetoParaEnviar(): ObjetoFisico | null {
   }
   return copia;
 }
-function gravar() {
+function urisSelecionadas(): string[] {
+  return colecoesSelecionadas.value.map((c) => c.uri).filter((u) => !!u);
+}
+async function gravar() {
   if (somenteLeituraObjeto.value) {
     return;
   }
   const dados = objetoParaEnviar();
-  if (dados) gravarObjetoFisico(dados);
+  if (!dados) return;
+  // A rota de criar grava uma coleção; as demais entram como relação.
+  const uris = urisSelecionadas();
+  dados.colecao = uris[0] || '';
+  const id = await gravarObjetoFisico(dados);
+  if (!id) return;
+  if (uris.length > 1) {
+    await sincronizarColecoes(id, uris.slice(0, 1), uris);
+  }
+  // Fica aberto, agora como objeto gravado: o painel de relações e as
+  // mídias passam a valer.
+  const repositorio = authStore.get.repositorio_conectado?.uri || '';
+  objeto.value = { ...objeto.value, id, obj: `${repositorio}#${id}`, repositorio };
+  colecoesOriginais.value = uris;
+  useObjetoStore.setObjeto(objeto.value);
 }
-function atualizarObj() {
+async function atualizarObj() {
   if (somenteLeituraObjeto.value) {
     return;
   }
   const dados = objetoParaEnviar();
-  if (dados) atualizarObjetoFisico(dados);
+  if (!dados) return;
+  if (await atualizarObjetoFisico(dados)) {
+    const uris = urisSelecionadas();
+    if (await sincronizarColecoes(objeto.value.id, colecoesOriginais.value, uris)) {
+      colecoesOriginais.value = uris;
+    }
+  }
 }
-async function PesquisarClasses() {
-  try {
-    listaClasses.value = await listarClasses(keyword.value);
-    console.log(listaClasses);
-    ClasseSelecionada.value = listaClasses.value[0];
-    arvoreClasses.value = organiza_arvore(listaClasses.value);
-  } catch (error) {}
+async function carregarColecoes(objUri: string) {
+  colecoesSelecionadas.value = [];
+  colecoesOriginais.value = [];
+  if (!objUri) return;
+  await carregarListaColecoes(authStore.get.repositorio_conectado?.uri || '');
+  colecoesOriginais.value = await colecoesDoObjeto(objUri);
+  colecoesSelecionadas.value = classesDasUris(colecoesOriginais.value);
 }
 const camposVocabulario = computed(() =>
   camposDosTipos(objeto.value.tipoFisicoAbreviado.map(uriTipoFisico))
@@ -188,8 +238,7 @@ async function carregarValoresVocabulario(id: string, repositorio: string) {
 function carregar() {
   if (useObjetoStore.getObjeto.id) {
     objeto.value = { ...useObjetoStore.getObjeto };
-    selectedNode.value = objeto.value.colecao; // Define a classe selecionada
-    uri.value = objeto.value.colecao; // Atualiza o campo de URI
+    carregarColecoes(objeto.value.obj);
     objeto.value.tipoFisico = Array.isArray(objeto.value.tipoFisico)
       ? [...objeto.value.tipoFisico]
       : [];
@@ -199,12 +248,12 @@ function carregar() {
       objeto.value.repositorio || useObjetoStore.getObjeto.repositorio
     );
   } else {
+    objeto.value = objetoFisicoVazio();
     valoresVocabularioLidos.value = true;
+    colecoesSelecionadas.value = [];
+    colecoesOriginais.value = [];
   }
 }
-onBeforeMount(() => {
-  PesquisarClasses();
-});
 </script>
 
 <template>
@@ -242,47 +291,26 @@ onBeforeMount(() => {
               </q-tabs>
               <q-separator />
               <q-tab-panels v-model="abaObjeto" animated>
-                <q-tab-panel name="basicos">
-                  <div class="q-gutter-x-md" v-if="tipoObjeto == 'fisico'">
-                    <div>
-                      <q-select
-                        v-model="objeto.tipoFisicoAbreviado"
-                        :options="tipos_fisicos"
-                        label="Tipos de Objeto"
-                        multiple
-                        emit-value
-                        use-chips
-                        map-options
-                        :disable="somenteLeituraObjeto"
-                        hint="Escolha um ou mais tipos do objeto"
-                      />
-                    </div>
-
-                    <div v-if="objeto.id != ''">
-                      <div>Tipos gravados:</div>
-                      <div>{{ objeto.tipoFisicoAbreviado }}</div>
-                    </div>
-
-                    <q-tree
-                      :nodes="arvoreClasses"
-                      node-key="label"
-                      v-model:selected="selectedNode"
-                      @update:selected="onNodeSelect"
-                      hint="inform a classe a qual o objeto pertence no acervo"
-                    />
-                    <q-input
-                      v-model="uri"
-                      label="Classe do Acervo"
-                      outlined
-                      :readonly="somenteLeituraObjeto"
-                    />
-                  </div>
+                <q-tab-panel name="basicos" class="q-gutter-y-md">
                   <q-input
                     v-model="objeto.titulo"
                     label="Título/nome do objeto"
                     required
                     outlined
                     :readonly="somenteLeituraObjeto"
+                  />
+                  <q-select
+                    v-if="tipoObjeto == 'fisico'"
+                    v-model="objeto.tipoFisicoAbreviado"
+                    :options="tipos_fisicos"
+                    label="Tipos de objeto"
+                    multiple
+                    emit-value
+                    use-chips
+                    map-options
+                    outlined
+                    :disable="somenteLeituraObjeto"
+                    hint="Um ou mais. Os campos de cada tipo aparecem em Outros dados."
                   />
                   <q-input
                     v-model="objeto.resumo"
@@ -299,6 +327,15 @@ onBeforeMount(() => {
                     autogrow
                     outlined
                     :readonly="somenteLeituraObjeto"
+                  />
+                  <SeletorColecoes
+                    v-model="colecoesSelecionadas"
+                    :somente-leitura="somenteLeituraObjeto"
+                  />
+                  <RelacoesCentrais
+                    :objeto-uri="objetoUri"
+                    :somente-leitura="somenteLeituraObjeto"
+                    @abrir="abrirLigado"
                   />
                 </q-tab-panel>
                 <q-tab-panel name="outros">

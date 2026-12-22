@@ -24,6 +24,11 @@ const apiConfig = {
     repositorio: {
       create: baseURL + '/repositorios/create',
       uploadAvatar: baseURL + '/repositorios/upload_avatar',
+      admin: baseURL + '/repositorios/admin',
+      update: baseURL + '/repositorios/update',
+      remove: baseURL + '/repositorios/remove',
+      vincularCurador: baseURL + '/repositorios/curadores/vincular',
+      desvincularCurador: baseURL + '/repositorios/curadores/desvincular',
     },
     dimensional: {
       create: baseURL + '/dim/create',

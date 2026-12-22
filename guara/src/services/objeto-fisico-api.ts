@@ -1,11 +1,8 @@
 import {
-  mostrarPopUpMidias,
-  mostrarPopUpObjetoFis,
   normalizarTipoFisico,
   ObjetoFisico,
 } from './../pages/objetos/manter-objeto';
 import { useAuthStore } from 'src/stores/auth-store';
-import { useDadosObjetoFisico } from 'src/stores/objeto-fisico';
 // src/services/api.js
 
 import axios from 'axios';
@@ -17,10 +14,10 @@ import { ref } from 'vue';
 import { dividirLista, textoAposUltimoChar } from 'src/pages/funcoes';
 
 const authStore = useAuthStore();
-const objetoStore = useDadosObjetoFisico();
 
-export function gravarObjetoFisico(objeto: ObjetoFisico) {
-  fetch(apiConfig.endpoints.fisico.create, {
+// Devolve o id do objeto criado, ou null se deu erro (já avisado).
+export function gravarObjetoFisico(objeto: ObjetoFisico): Promise<string | null> {
+  return fetch(apiConfig.endpoints.fisico.create, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -48,14 +45,9 @@ export function gravarObjetoFisico(objeto: ObjetoFisico) {
         message: 'Objeto criado com sucesso!',
         timeout: 3000,
       }); // Mostra notificação de sucesso
-      // Abre o diálogo de mídias do objeto recém-criado
-      objetoStore.setObjeto({
-        ...objeto,
-        id: data.id,
-        repositorio: authStore.get.repositorio_conectado.uri,
-      });
-      mostrarPopUpObjetoFis.value = false;
-      mostrarPopUpMidias.value = true;
+      // O diálogo continua aberto com o objeto já gravado: dá para ligar
+      // relações e abrir as mídias dali.
+      return data.id as string;
     })
     .catch((error) => {
       console.error('Erro ao criar objeto:', error);
@@ -64,6 +56,7 @@ export function gravarObjetoFisico(objeto: ObjetoFisico) {
         message: `Erro ao criar objeto: ${error.message}`,
         timeout: 5000,
       }); // Mostra notificação de erro
+      return null;
     });
 }
 
@@ -94,20 +87,34 @@ export async function pesquisarObjetosFisicos(
       repository: uri,
     });
 
-    listaObj.value = response.data.results.bindings.map((item: any) => ({
+    // Uma linha por objeto. O back-end já agrupa as coleções, mas uma
+    // versão antiga dele devolvia uma linha por coleção: junta aqui também.
+    const porUri = new Map<string, { colecoes: string[]; tipos: string[]; item: any }>();
+    response.data.results.bindings.forEach((item: any) => {
+      const atual = porUri.get(item.obj.value) || { colecoes: [], tipos: [], item };
+      dividirLista(item.colecao?.value).forEach((c) => {
+        if (!atual.colecoes.includes(c)) atual.colecoes.push(c);
+      });
+      dividirLista(item.tipos?.value).forEach((t) => {
+        if (!atual.tipos.includes(t)) atual.tipos.push(t);
+      });
+      porUri.set(item.obj.value, atual);
+    });
+
+    listaObj.value = [...porUri.values()].map(({ colecoes, tipos, item }) => ({
       obj: item.obj.value,
       titulo: item.titulo.value,
-      resumo: item.resumo.value,
-      colecao: dividirLista(item.colecao?.value)[0] || '',
-      colecaoLista: dividirLista(item.colecao?.value),
-      colecaoListaAbreviada: dividirLista(item.colecao?.value).map(
-        (colecao: string) => textoAposUltimoChar(colecao, '#')
+      resumo: item.resumo?.value ?? '',
+      colecao: colecoes[0] || '',
+      colecaoLista: colecoes,
+      colecaoListaAbreviada: colecoes.map((colecao: string) =>
+        textoAposUltimoChar(colecao, '#')
       ),
-      descricao: item.descricao.value,
-      tipoFisico: dividirLista(item.tipos?.value),
+      descricao: item.descricao?.value ?? '',
+      tipoFisico: tipos,
       repositorio: uri,
-      tipoFisicoAbreviado: dividirLista(item.tipos?.value).map(
-        (tipo: string) => normalizarTipoFisico(textoAposUltimoChar(tipo, '#'))
+      tipoFisicoAbreviado: tipos.map((tipo: string) =>
+        normalizarTipoFisico(textoAposUltimoChar(tipo, '#'))
       ),
       id: textoAposUltimoChar(item.obj.value, '#'),
     })) as ObjetoFisico[];
@@ -177,7 +184,9 @@ export function deletarObjetoFisico(objeto: ObjetoFisico) {
   });
 }
 
-export function atualizarObjetoFisico(objeto: ObjetoFisico) {
+// Pede confirmação e atualiza. Devolve true se atualizou.
+export function atualizarObjetoFisico(objeto: ObjetoFisico): Promise<boolean> {
+  return new Promise((resolver) => {
   Dialog.create({
     title: 'Confirmação',
     message: 'Tem certeza que deseja atualizar este objeto?',
@@ -214,6 +223,7 @@ export function atualizarObjetoFisico(objeto: ObjetoFisico) {
             message: 'Objeto atualizado com sucesso!',
             timeout: 3000,
           });
+          resolver(true);
         })
         .catch((error) => {
           console.error('Erro ao atualizar objeto:', error);
@@ -222,6 +232,7 @@ export function atualizarObjetoFisico(objeto: ObjetoFisico) {
             message: `Erro ao atualizar objeto: ${error.message}`,
             timeout: 5000,
           });
+          resolver(false);
         });
     })
     .onCancel(() => {
@@ -229,5 +240,7 @@ export function atualizarObjetoFisico(objeto: ObjetoFisico) {
         type: 'info',
         message: 'Atualização cancelada.',
       });
+      resolver(false);
     });
+  });
 }
