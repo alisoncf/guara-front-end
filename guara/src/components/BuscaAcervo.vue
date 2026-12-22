@@ -2,7 +2,10 @@
 // Busca em linguagem natural na tela inicial (RF11). A IA só entende a
 // pergunta: o que ela entendeu aparece como etiquetas, e tirar uma etiqueta
 // reenvia só o formulário, sem chamar a IA de novo. O resultado vem do
-// próprio acervo e é mostrado em mapa, linha do tempo ou cartões.
+// próprio acervo e é mostrado em mapa, linha do tempo ou cartões. A visão
+// inicial é a que a busca indicou (`exibir`); os botões trocam de visão
+// sempre que os registros encontrados tiverem lugares ou tempos, com ou
+// sem IA.
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -29,6 +32,9 @@ const erro = ref('');
 const resultado = ref<ResultadoBusca | null>(null);
 const mapaRef = ref<HTMLDivElement | null>(null);
 let mapa: L.Map | null = null;
+
+type Visao = 'mapa' | 'linha_do_tempo' | 'cartoes';
+const visao = ref<Visao>('cartoes');
 
 const EXEMPLOS = [
   'Onde acontecem as festas do Divino?',
@@ -78,16 +84,28 @@ function registrosDe(resposta: RespostaDimensao): RegistroBusca[] {
     .filter((r): r is RegistroBusca => !!r);
 }
 
-const comCoordenadas = computed(
-  () =>
-    resultado.value?.respostas.filter((r) => r.lat !== null && r.lon !== null) ??
-    []
+const lugares = computed(() => resultado.value?.lugares ?? []);
+const tempos = computed(() => resultado.value?.tempos ?? []);
+const comCoordenadas = computed(() =>
+  lugares.value.filter((r) => r.lat !== null && r.lon !== null)
 );
-const semCoordenadas = computed(
-  () =>
-    resultado.value?.respostas.filter((r) => r.lat === null || r.lon === null) ??
-    []
+const semCoordenadas = computed(() =>
+  lugares.value.filter((r) => r.lat === null || r.lon === null)
 );
+
+// Visões possíveis para o resultado atual. Só aparecem os botões se houver
+// mais de uma.
+const visoes = computed(() => {
+  const opcoes: { label: string; value: Visao; icon: string }[] = [];
+  if (comCoordenadas.value.length) {
+    opcoes.push({ label: 'Mapa', value: 'mapa', icon: 'map' });
+  }
+  if (tempos.value.length) {
+    opcoes.push({ label: 'Linha do tempo', value: 'linha_do_tempo', icon: 'timeline' });
+  }
+  opcoes.push({ label: 'Cartões', value: 'cartoes', icon: 'grid_view' });
+  return opcoes;
+});
 
 // Ordem da linha do tempo: pela data de início do tempo (obj:dataInicio,
 // AAAA, AAAA-MM ou AAAA-MM-DD), quando houver; senão pelo título: um ano
@@ -110,7 +128,7 @@ function chaveDoTempo(resposta: RespostaDimensao): [number, number] {
   return [2, 0];
 }
 const linhaDoTempo = computed(() =>
-  [...(resultado.value?.respostas ?? [])].sort((a, b) => {
+  [...tempos.value].sort((a, b) => {
     const [grupoA, valorA] = chaveDoTempo(a);
     const [grupoB, valorB] = chaveDoTempo(b);
     return (
@@ -232,16 +250,26 @@ function desenharMapa() {
   }
 }
 
+// Resultado novo: abre na visão indicada pela busca, se ela existir.
 watch(
   () => resultado.value,
-  async (novo) => {
-    if (novo?.exibir === 'mapa') {
+  (novo) => {
+    const indicada = novo?.exibir ?? 'cartoes';
+    visao.value = visoes.value.some((v) => v.value === indicada) ? indicada : 'cartoes';
+  }
+);
+
+watch(
+  [() => resultado.value, visao],
+  async () => {
+    if (resultado.value && visao.value === 'mapa') {
       await nextTick();
       desenharMapa();
     } else {
       destruirMapa();
     }
-  }
+  },
+  { flush: 'post' }
 );
 
 // Trocou de repositório: o resultado anterior não vale mais.
@@ -338,8 +366,21 @@ onBeforeUnmount(destruirMapa);
 
       <p class="text-body1 q-mt-sm q-mb-md">{{ resultado.resumo }}</p>
 
+      <q-btn-toggle
+        v-if="visoes.length > 1"
+        v-model="visao"
+        :options="visoes"
+        no-caps
+        rounded
+        unelevated
+        toggle-color="primary"
+        color="grey-2"
+        text-color="grey-9"
+        class="q-mb-md"
+      />
+
       <!-- Mapa -->
-      <template v-if="resultado.exibir === 'mapa'">
+      <template v-if="visao === 'mapa'">
         <div ref="mapaRef" class="busca-mapa"></div>
         <div v-if="semCoordenadas.length" class="text-caption text-grey-7 q-mt-xs">
           Sem coordenadas cadastradas:
@@ -349,7 +390,7 @@ onBeforeUnmount(destruirMapa);
 
       <!-- Linha do tempo -->
       <q-timeline
-        v-else-if="resultado.exibir === 'linha_do_tempo'"
+        v-else-if="visao === 'linha_do_tempo'"
         color="primary"
         layout="dense"
         class="busca-linha"
@@ -378,7 +419,7 @@ onBeforeUnmount(destruirMapa);
         v-if="resultado.registros.length"
         class="text-subtitle2 text-weight-bold q-mt-md q-mb-sm"
       >
-        {{ resultado.exibir === 'cartoes' ? 'Registros' : 'Todos os registros encontrados' }}
+        {{ visao === 'cartoes' ? 'Registros' : 'Todos os registros encontrados' }}
       </div>
       <div class="busca-cartoes">
         <q-card
