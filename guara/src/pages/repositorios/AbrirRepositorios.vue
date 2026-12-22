@@ -5,7 +5,8 @@
 // curadores e remove o cadastro. Remover nunca apaga os dados do Fuseki.
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { Notify } from 'quasar';
+import axios from 'axios';
+import { copyToClipboard, Notify } from 'quasar';
 import { useAuthStore } from 'src/stores/auth-store';
 import { Auth, Repositorio } from '../tipos';
 import { LICENCAS_CONTEUDO, licencaDe } from 'src/services/licencas';
@@ -198,10 +199,27 @@ async function salvar() {
       if (criado) abrirCuradores(criado);
     }
   } catch (erro) {
-    avisar(`Não foi possível salvar: ${mensagemDeErro(erro)}`, 'negative');
+    // O Fuseki só deixa criar dataset no próprio servidor: mostra o comando.
+    const comando = axios.isAxiosError(erro) ? erro.response?.data?.comando_servidor : '';
+    if (comando) {
+      datasetNoServidor.value = { aberto: true, comando };
+    } else {
+      avisar(`Não foi possível salvar: ${mensagemDeErro(erro)}`, 'negative');
+    }
   } finally {
     f.salvando = false;
   }
+}
+
+// Criar o dataset no servidor (quando o Fuseki recusa a API) e tentar de novo.
+const datasetNoServidor = ref({ aberto: false, comando: '' });
+async function copiarComando() {
+  await copyToClipboard(datasetNoServidor.value.comando);
+  avisar('Comando copiado.', 'info');
+}
+async function tentarDeNovo() {
+  datasetNoServidor.value.aberto = false;
+  await salvar();
 }
 
 // ---- Curadores -------------------------------------------------------------
@@ -355,10 +373,10 @@ async function remover() {
         <q-tooltip>Cadastrar como repositório (os dados que já estão lá são mantidos)</q-tooltip>
       </q-chip>
     </q-banner>
-    <q-banner v-if="ehAdmin && semCadastro === null" rounded dense class="bg-grey-3 q-mb-md">
-      Não foi possível consultar os datasets do Fuseki: a situação de cada repositório não
-      está disponível agora.
-    </q-banner>
+    <div v-if="ehAdmin && semCadastro === null" class="text-caption text-grey-7 q-mb-md">
+      A lista de datasets do Fuseki sem cadastro não está disponível: a administração do
+      Fuseki só aceita pedidos do próprio servidor.
+    </div>
 
     <div v-if="carregando && !lista.length" class="row justify-center q-pa-lg">
       <q-spinner color="primary" size="32px" />
@@ -566,6 +584,42 @@ async function remover() {
       </q-card>
     </q-dialog>
 
+    <!-- Dataset criado no servidor -->
+    <q-dialog v-model="datasetNoServidor.aberto" persistent>
+      <q-card style="width: 640px; max-width: 94vw">
+        <q-card-section class="row items-center no-wrap">
+          <q-icon name="dns" color="primary" size="28px" class="q-mr-sm" />
+          <div class="text-h6">Crie o dataset no servidor</div>
+        </q-card-section>
+        <q-card-section class="q-pt-none text-body2">
+          <p>
+            O Fuseki só deixa criar datasets por pedidos do próprio servidor. No terminal do
+            servidor, rode o comando abaixo (ele pede a senha de administrador do Fuseki):
+          </p>
+          <div class="comando-servidor">
+            <code>{{ datasetNoServidor.comando }}</code>
+            <q-btn flat round dense icon="content_copy" @click="copiarComando">
+              <q-tooltip>Copiar</q-tooltip>
+            </q-btn>
+          </div>
+          <p class="q-mt-md q-mb-none">
+            Depois, clique em <b>Já criei, cadastrar</b>: o Guará encontra o dataset e só
+            faz o cadastro. Nada foi gravado até agora.
+          </p>
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat label="Fechar" v-close-popup />
+          <q-btn
+            unelevated
+            color="primary"
+            label="Já criei, cadastrar"
+            :loading="formulario.salvando"
+            @click="tentarDeNovo"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+
     <!-- Curadores -->
     <q-dialog v-model="curadores.aberto">
       <q-card style="width: 560px; max-width: 94vw">
@@ -745,6 +799,15 @@ async function remover() {
   line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+.comando-servidor {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #f3f4f8;
+  word-break: break-all;
 }
 .repositorio-situacao {
   display: flex;
