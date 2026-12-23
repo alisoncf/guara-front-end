@@ -34,7 +34,10 @@ async function login() {
       repositorioSelecionado.value.uri,
       repositorioSelecionado.value.nome
     );
-    await router.push('/');
+    // Login recusado: fica na tela (o aviso já foi mostrado).
+    if (usuario.value.token) {
+      await router.push('/');
+    }
   } catch (error) {
     console.error('Erro no login:', error);
     Notify.create({
