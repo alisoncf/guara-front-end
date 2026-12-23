@@ -2,6 +2,13 @@ import { defineStore } from 'pinia';
 import { SessionStorage } from 'quasar';
 import { StorageKey } from 'src/constants/StorageKey';
 import { Auth, Repositorio } from 'src/pages/tipos';
+import { useDadosObjetoFisico } from './objeto-fisico';
+
+// Os objetos guardados na sessão do navegador são do repositório
+// conectado: trocar de repositório (ou sair) os descarta.
+function acompanharRepositorio(uri: string) {
+  useDadosObjetoFisico().garantirRepositorio(uri);
+}
 
 const defaultState: Auth = {
   email: '',
@@ -50,6 +57,7 @@ export const useAuthStore = defineStore('useAuthStore', {
       this.validade = objeto.validade;
       this.repositorio_conectado = objeto.repositorio_conectado;
       this.isLoggedIn = !!objeto.isLoggedIn;
+      acompanharRepositorio(objeto.repositorio_conectado?.uri || '');
     },
 
     limpar() {
@@ -63,6 +71,7 @@ export const useAuthStore = defineStore('useAuthStore', {
       this.user = defaultState.user;
       this.validade = defaultState.validade;
       this.repositorio_conectado = defaultState.repositorio_conectado;
+      acompanharRepositorio('');
     },
     logout() {
       SessionStorage.remove(StorageKey.auth); // Remove do armazenamento de sessão
@@ -75,6 +84,8 @@ export const useAuthStore = defineStore('useAuthStore', {
       this.validade = '';
       this.repositorio_conectado = {} as Repositorio;
       this.isLoggedIn = false;
+      localStorage.removeItem('authToken'); // resto de versões antigas
+      acompanharRepositorio('');
     },
   },
 });

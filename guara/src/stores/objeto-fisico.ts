@@ -6,7 +6,11 @@ import {
   ObjetoFisico,
 } from '../pages/objetos/manter-objeto';
 
+// Tudo aqui é do repositório conectado (repositorio): ao trocar de
+// repositório, garantirRepositorio() esvazia, para não mostrar objetos do
+// anterior.
 const defaultState = {
+  repositorio: '', // URI do repositório a que a lista e a seleção pertencem
   objetoSelecionado: {} as ObjetoFisico, // Objeto individual
   objetoSelecionadoDim: {} as ObjetoDimensional,
   listaObj: [] as ObjetoFisico[], // Lista de objetos
@@ -76,6 +80,20 @@ export const useDadosObjetoFisico = defineStore('useDadosObjetoFisico', {
     },
     limparObjeto() {
       this.$state.objetoSelecionado = {} as ObjetoFisico;
+      SessionStorage.set(StorageKey.objetoFisico, JSON.stringify(this.$state));
+    },
+    // Esvazia listas, pesquisa e seleção se forem de outro repositório.
+    garantirRepositorio(uri: string) {
+      if (this.$state.repositorio === uri) return;
+      this.$state = {
+        ...defaultState,
+        objetoSelecionado: {} as ObjetoFisico,
+        objetoSelecionadoDim: {} as ObjetoDimensional,
+        listaObj: [],
+        listaObjDim: [],
+        repositorio: uri,
+      };
+      SessionStorage.remove(StorageKey.objetoDimensional);
       SessionStorage.set(StorageKey.objetoFisico, JSON.stringify(this.$state));
     },
   },
