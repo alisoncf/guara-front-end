@@ -24,6 +24,13 @@ import {
   slugificar,
   vincularCurador,
 } from 'src/services/api-repo';
+import CampoSenha from 'src/components/CampoSenha.vue';
+import {
+  DICA_SENHA,
+  gerarSenha,
+  problemaSenha,
+  redefinirSenhaUsuario,
+} from 'src/services/api-senha';
 
 const router = useRouter();
 const auth = useAuthStore();
@@ -274,10 +281,18 @@ async function desvincular(usuario: { slug: string; username: string }) {
     `${usuario.username} não tem mais acesso a ${repo.nome}.`
   );
 }
+// A senha inicial segue a mesma regra da troca de senha.
+const erroSenhaInicial = computed(() => {
+  const novo = curadores.value.novo;
+  return novo.password
+    ? problemaSenha(novo.password, { email: novo.email, username: novo.username })
+    : '';
+});
 async function criarNovoCurador() {
   const repo = curadores.value.repo;
   const novo = curadores.value.novo;
   if (!repo || !novo.username.trim() || !novo.email.trim() || !novo.password) return;
+  if (erroSenhaInicial.value) return;
   const ok = await acaoCurador(
     () => criarCurador(slugDaUri(repo.uri), { ...novo, username: novo.username.trim(), email: novo.email.trim() }),
     'Curador salvo.'
@@ -285,6 +300,52 @@ async function criarNovoCurador() {
   if (ok) {
     curadores.value.criando = false;
     curadores.value.novo = { username: '', email: '', password: '', permissao: 'curador' };
+  }
+}
+
+// ---- Redefinir senha -------------------------------------------------------
+// O adm define a senha nova (digitada ou gerada) e a passa ao usuário.
+const redefinicao = ref({
+  aberto: false,
+  usuario: null as { slug: string; username: string; email: string } | null,
+  senha: '',
+  ocupado: false,
+});
+const contextoRedefinicao = computed(() => ({
+  email: redefinicao.value.usuario?.email || '',
+  username: redefinicao.value.usuario?.username || '',
+}));
+const erroSenhaNova = computed(() =>
+  redefinicao.value.senha
+    ? problemaSenha(redefinicao.value.senha, contextoRedefinicao.value)
+    : ''
+);
+function abrirRedefinicao(usuario: { slug: string; username: string; email: string }) {
+  redefinicao.value = {
+    aberto: true,
+    usuario,
+    senha: gerarSenha({ email: usuario.email, username: usuario.username }),
+    ocupado: false,
+  };
+}
+async function copiarSenhaNova() {
+  await copyToClipboard(redefinicao.value.senha);
+  avisar('Senha copiada.', 'info');
+}
+async function redefinir() {
+  const { usuario, senha } = redefinicao.value;
+  if (!usuario || !senha || erroSenhaNova.value) return;
+  redefinicao.value.ocupado = true;
+  try {
+    await redefinirSenhaUsuario(usuario.slug, senha);
+    avisar(
+      `Senha de ${usuario.username} redefinida. Passe a senha nova a ${usuario.username} por um canal seguro.`
+    );
+    redefinicao.value.aberto = false;
+  } catch (erro) {
+    avisar(mensagemDeErro(erro), 'negative');
+  } finally {
+    redefinicao.value.ocupado = false;
   }
 }
 
@@ -620,6 +681,48 @@ async function remover() {
       </q-card>
     </q-dialog>
 
+    <!-- Redefinir senha -->
+    <q-dialog v-model="redefinicao.aberto">
+      <q-card style="width: 460px; max-width: 94vw">
+        <q-toolbar>
+          <q-icon name="key" size="24px" class="q-mr-sm" />
+          <q-toolbar-title>Redefinir a senha de {{ redefinicao.usuario?.username }}</q-toolbar-title>
+          <q-btn icon="close" flat round dense v-close-popup />
+        </q-toolbar>
+        <q-form @submit.prevent="redefinir">
+          <q-card-section class="q-gutter-y-sm">
+            <div class="text-caption text-grey-8">{{ redefinicao.usuario?.email }}</div>
+            <CampoSenha v-model="redefinicao.senha" label="Senha nova" :erro="erroSenhaNova">
+              <template #append>
+                <q-icon name="content_copy" class="cursor-pointer q-ml-sm" @click="copiarSenhaNova">
+                  <q-tooltip>Copiar</q-tooltip>
+                </q-icon>
+                <q-icon name="casino" class="cursor-pointer q-ml-sm" @click="redefinicao.senha = gerarSenha(contextoRedefinicao)">
+                  <q-tooltip>Gerar outra</q-tooltip>
+                </q-icon>
+              </template>
+            </CampoSenha>
+            <div class="text-caption text-grey-7">
+              Já vem uma senha gerada; você pode trocar por outra. As sessões abertas de
+              {{ redefinicao.usuario?.username }} serão encerradas. O Guará não envia a senha:
+              passe-a por um canal seguro e peça para a pessoa trocá-la em "Minha senha".
+            </div>
+          </q-card-section>
+          <q-card-actions align="right">
+            <q-btn flat label="Cancelar" v-close-popup />
+            <q-btn
+              unelevated
+              color="primary"
+              label="Redefinir"
+              type="submit"
+              :loading="redefinicao.ocupado"
+              :disable="!redefinicao.senha || !!erroSenhaNova"
+            />
+          </q-card-actions>
+        </q-form>
+      </q-card>
+    </q-dialog>
+
     <!-- Curadores -->
     <q-dialog v-model="curadores.aberto">
       <q-card style="width: 560px; max-width: 94vw">
@@ -635,6 +738,18 @@ async function remover() {
               <q-item-section>
                 <q-item-label>{{ usuario.username }}</q-item-label>
                 <q-item-label caption>{{ usuario.email }} · {{ usuario.permissao }}</q-item-label>
+              </q-item-section>
+              <q-item-section side class="row no-wrap items-center">
+                <q-btn
+                  flat
+                  round
+                  dense
+                  icon="key"
+                  :disable="curadores.ocupado"
+                  @click="abrirRedefinicao(usuario)"
+                >
+                  <q-tooltip>Redefinir a senha</q-tooltip>
+                </q-btn>
               </q-item-section>
               <q-item-section side>
                 <q-btn
@@ -693,7 +808,25 @@ async function remover() {
             <div class="text-caption text-grey-8">Conta nova, com acesso a este repositório</div>
             <q-input v-model="curadores.novo.username" dense outlined label="Nome de usuário" />
             <q-input v-model="curadores.novo.email" dense outlined label="E-mail" type="email" />
-            <q-input v-model="curadores.novo.password" dense outlined label="Senha inicial" type="password" />
+            <CampoSenha v-model="curadores.novo.password" label="Senha inicial" :erro="erroSenhaInicial">
+              <template #append>
+                <q-icon
+                  name="casino"
+                  class="cursor-pointer q-ml-sm"
+                  @click="
+                    curadores.novo.password = gerarSenha({
+                      email: curadores.novo.email,
+                      username: curadores.novo.username,
+                    })
+                  "
+                >
+                  <q-tooltip>Gerar uma senha</q-tooltip>
+                </q-icon>
+              </template>
+            </CampoSenha>
+            <div class="text-caption text-grey-7">
+              {{ DICA_SENHA }} Se a conta já existe, só o acesso é dado e a senha dela não muda.
+            </div>
             <q-select
               v-model="curadores.novo.permissao"
               dense
@@ -711,7 +844,8 @@ async function remover() {
                 :disable="
                   !curadores.novo.username.trim() ||
                   !curadores.novo.email.trim() ||
-                  !curadores.novo.password
+                  !curadores.novo.password ||
+                  !!erroSenhaInicial
                 "
                 @click="criarNovoCurador"
               />

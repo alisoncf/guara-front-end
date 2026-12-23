@@ -65,6 +65,9 @@ const apiConfig = {
     listar_repo: baseURL + '/repositorios/list',
     login: baseURL + '/acesso/login',
     addUser: baseURL + '/acesso/add_user',
+    // Trocar a própria senha / adm redefinir a senha de um usuário.
+    minhaSenha: baseURL + '/acesso/senha',
+    redefinirSenha: baseURL + '/acesso/admin/senha',
   },
   dimension: {
     Pessoa: baseOnto + 'Pessoa',
