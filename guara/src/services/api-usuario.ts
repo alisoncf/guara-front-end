@@ -57,7 +57,9 @@ export async function efetuarLogin(
 
   console.log('auth', auth.value.repositorio_conectado);
   if (data.token) {
-    localStorage.setItem('authToken', data.token);
+    // O token fica só na sessão (auth-store), que acaba ao fechar o
+    // navegador. Versões antigas também o gravavam no localStorage.
+    localStorage.removeItem('authToken');
     if (auth.value) {
       authStore.set(auth.value);
     }

@@ -57,6 +57,10 @@ const router = useRouter();
 const route = useRoute();
 
 const useObjetoStore = useDadosObjetoFisico();
+// Lista e pesquisa guardadas de outro repositório não valem aqui.
+useObjetoStore.garantirRepositorio(
+  useAuthStore().get.repositorio_conectado?.uri || ''
+);
 const keyword = ref(useObjetoStore.getKeyword); // Carrega a última pesquisa
 const listaObj = ref(useObjetoStore.getLista); // Mantém a lista carregada
 const listaObjDim = ref(useObjetoStore.getListaDim); // Mantém a lista carregada
@@ -165,6 +169,17 @@ function filtrarColecoes(valor: string, atualizar: FuncaoComCallback) {
     );
   });
 }
+// Trocou de repositório com a tela aberta: começa do zero.
+watch(
+  () => authStore.get.repositorio_conectado?.uri || '',
+  () => {
+    listaObj.value = [];
+    listaObjDim.value = [];
+    keyword.value = '';
+    colecaoSelecionada.value = [];
+    carregarColecoes();
+  }
+);
 onMounted(() => {
   carregarColecoes();
   const colecaoNaUrl = route.query.colecao;
