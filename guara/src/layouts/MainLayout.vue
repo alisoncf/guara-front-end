@@ -6,6 +6,7 @@ import EssentialLink, {
 } from 'components/EssentialLink.vue';
 
 import { useAuthStore } from 'src/stores/auth-store';
+import DialogoMinhaSenha from 'components/DialogoMinhaSenha.vue';
 
 defineOptions({
   name: 'MainLayout',
@@ -64,6 +65,7 @@ const linksList: EssentialLinkProps[] = [
 ];
 
 const leftDrawerOpen = ref(false);
+const minhaSenhaAberta = ref(false);
 
 function toggleLeftDrawer() {
   leftDrawerOpen.value = !leftDrawerOpen.value;
@@ -134,8 +136,18 @@ function toggleLeftDrawer() {
           :key="link.title"
           v-bind="link"
         />
+        <q-item clickable @click="minhaSenhaAberta = true">
+          <q-item-section avatar>
+            <q-icon name="key" />
+          </q-item-section>
+          <q-item-section>
+            <q-item-label>Minha senha</q-item-label>
+            <q-item-label caption>Trocar a senha de acesso</q-item-label>
+          </q-item-section>
+        </q-item>
       </q-list>
     </q-drawer>
+    <DialogoMinhaSenha v-model="minhaSenhaAberta" />
 
     <q-page-container>
       <router-view />
