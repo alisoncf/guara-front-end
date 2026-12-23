@@ -34,10 +34,17 @@ export async function efetuarLogin(
   });
 
   if (!response.ok) {
-    const errorMessage = `Erro ao fazer login (${response.status}): ${response.statusText}`;
+    // A API explica o motivo (senha errada, muitas tentativas...).
+    let mensagem = '';
+    try {
+      mensagem = (await response.json())?.message || '';
+    } catch {
+      // resposta sem JSON
+    }
     Notify.create({
       type: 'negative',
-      message: errorMessage,
+      message: mensagem || `Erro ao fazer login (${response.status}).`,
+      timeout: response.status === 429 ? 10000 : 5000,
     });
     return {} as Auth;
   }
