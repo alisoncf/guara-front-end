@@ -1,0 +1,12 @@
+# Guará - https://guara.ueg.br/
+#
+# O acervo é aberto. Robôs podem ler o site; a API (/api/) atende o próprio
+# app e não deve ser varrida. Para obter os dados, use o SPARQL público,
+# uma consulta por vez (limite de 30 por minuto):
+#   https://guara.ueg.br/api/sparql/<repositorio>
+# A lista de repositórios está em https://guara.ueg.br/api/repositorios/list
+
+User-agent: *
+Disallow: /api/
+Disallow: /login
+Disallow: /logout
